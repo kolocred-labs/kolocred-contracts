@@ -1,8 +1,8 @@
 {
-  "_comment": "Byte ceiling per contract wasm, checked by scripts/check-wasm-sizes.py after `stellar contract build`. Each budget is the size measured at the latest milestone plus about 20%, rounded up to 100 bytes. Raise a budget deliberately, in the pull request that needs the room, and say why in that pull request. M0 sizes (2026-12-04): circle 5791, factory 1813, record 1375 bytes.",
+  "_comment": "Byte ceiling per contract wasm, checked by scripts/check-wasm-sizes.py after `stellar contract build`. Each budget is the size measured at the latest milestone plus about 20%, rounded up to 100 bytes. Raise a budget deliberately, in the pull request that needs the room, and say why in that pull request. M0 sizes (2026-12-04): circle 5791, factory 1813, record 1375 bytes. M1 sizes (2026-12-04): circle 18319, factory 8342, record 10965 bytes; the M1 functions are the reason for the rise.",
   "budgets": {
-    "kolocred_circle": 7000,
-    "kolocred_factory": 2200,
-    "kolocred_record": 1700
+    "kolocred_circle": 22000,
+    "kolocred_factory": 10100,
+    "kolocred_record": 13200
   }
 }
