@@ -134,12 +134,21 @@ Because `grace_secs < round_secs`, round `r` closes before round `r + 1` is due.
 | `Pot` | instance | `i128`, collected for the open round |
 | `Recovered` | instance | `i128`, withheld from defaulted members' payouts, owed to members who received a short pot |
 | `JoinedCount` | instance | `u32` |
-| `Joined(Address)` | persistent | `bool` |
-| `Collateral(Address)` | persistent | `i128`, left of the member's collateral |
-| `Debt(Address)` | persistent | `i128`, contributions the member missed that collateral did not cover |
-| `Shortfall(Address)` | persistent | `i128`, how much less than a full pot the member received |
-| `Paid(Address, u32)` | persistent | `Outcome`, for (member, round) |
-| `Claimable(Address)` | persistent | `i128`, set when the circle finishes |
+| `Members` | instance | `Map<Address, MemberState>`, one entry per member who joined |
+| `Paid(Address, u32)` | persistent | `Outcome` of a contribution, for (member, round); written by `contribute` |
+
+```text
+MemberState {
+    collateral: i128,   // left of the member's collateral
+    debt: i128,         // missed contributions collateral did not cover
+    shortfall: i128,    // how much less than a full pot the member received
+    claimable: i128,    // set when the circle finishes, paid by withdraw
+    defaulted: bool,    // true once the member has had any debt
+    paid_round: u32,    // last round the member paid; 0 if none
+}
+```
+
+Keeping every member's state in one instance entry means `close_round` reads and writes one entry for the circle itself, whatever the number of members. Only the calls to `record` grow with the number of members who missed.
 
 ### Functions
 
@@ -150,9 +159,9 @@ Because `grace_secs < round_secs`, round `r` closes before round `r + 1` is due.
 | `join(member)` | member | `NotInvited`, `AlreadyJoined`, `AlreadyStarted` | `joined {member} collateral` | M1 |
 | `start()` | organizer | `NotAllJoined`, `AlreadyStarted` | `started started_at, round_secs` | M1 |
 | `contribute(member)` | member | `NotMember`, `NotStarted`, `AlreadyPaidThisRound`, `RoundClosed`, `CircleFinished` | `contributed {member, round} on_time: bool` | M1 |
-| `close_round()` | anyone | `NotStarted`, `RoundNotOver`, `CircleFinished` | `missed {member, round} from_collateral, debt` for each non-payer, then `payout {recipient, round} amount, withheld` | M1 |
+| `close_round()` | anyone | `NotStarted`, `RoundNotOver`, `CircleFinished` | `missed {member, round} from_collateral, debt` for each non-payer, then `payout {recipient, round} amount, withheld`; after the last round `finished` recovered | M1 |
 | `withdraw(member)` | member | `CircleNotFinished`, `NothingToWithdraw` | `withdrawn {member} amount` | M1 |
-| `members()`, `started_at()`, `pot()`, `collateral(member)`, `debt(member)`, `paid(member, round) -> Option<Outcome>`, `recipient(round) -> Address`, `due_at(round) -> u64`, `claimable(member)` | view | | | M1 |
+| `members() -> Vec<Address>` (payout order), `started_at() -> Option<u64>`, `pot() -> i128`, `recovered() -> i128`, `member(member) -> Option<MemberState>`, `paid(member, round) -> Option<Outcome>`, `recipient(round) -> Option<Address>`, `due_at(round) -> Option<u64>`, `closes_at(round) -> Option<u64>` | view | | | M1 |
 
 Rules:
 
@@ -162,7 +171,7 @@ Rules:
   1. For each member who did not pay: log `Missed`; take up to `contribution` from their collateral into the pot; any part not covered is added to their `Debt`.
   2. The recipient is `members[r - 1]`. If the recipient has `Debt`, up to the whole pot is withheld to pay it down and added to `Recovered`. The rest is transferred to the recipient. If the pot was less than `contribution * members`, the difference is added to the recipient's `Shortfall`.
   3. Moves to round `r + 1`, or, after the last round, finishes the circle.
-- When the circle finishes: `Recovered` is assigned to members with a `Shortfall`, in payout order, until it runs out; each member's `Claimable` is their remaining collateral plus that compensation. A member is logged to the record as having completed the circle, or as defaulted if they ever had `Debt`.
+- When the circle finishes: `Recovered` is assigned to members with a `Shortfall` until it runs out, first to members who never defaulted, then to the others, each group in payout order; each member's `Claimable` is their remaining collateral plus that compensation. A member is logged to the record as having completed the circle, or as defaulted if they ever had `Debt` (`defaulted`), even if it was later recovered. `Recovered` can never exceed the sum of shortfalls, because every unit of debt made one pot short by the same amount.
 - `withdraw` transfers `Claimable` once.
 - Conservation: everything paid in (collateral and contributions) equals everything paid out (payouts and withdrawals) when every member has withdrawn. Tests check this on every scenario.
 
