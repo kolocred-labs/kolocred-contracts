@@ -18,3 +18,5 @@ kolocred-types = { workspace = true }
 
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
+kolocred-circle = { path = "../circle" }
+kolocred-record = { path = "../record" }
