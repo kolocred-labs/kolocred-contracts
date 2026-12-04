@@ -8,14 +8,15 @@ Last updated: 2026-12-04
 
 Owner accounts: the GitHub organization `kolocred-labs` has two owners, **OTimileyin** and **Pafekzy**. Work done by agents for OTimileyin is committed as `OTimileyin <279148355+OTimileyin@users.noreply.github.com>`; Pafekzy commits his own work under his own account. No AI co-author lines; merges are done locally (`docs/standards/11-wave-launch.md`, Part A).
 
-M0 bootstrap is done: `SPEC.md` is complete for all three contracts, the workspace builds, each contract has its constructor, views and error codes with tests, and CI runs format, clippy, wasm build, size budgets, tests, coverage, audit and secret scan.
+M1 is done: `record`, `circle` and `factory` implement everything in `SPEC.md`, with 51 tests including the scenario tests, and they are deployed on testnet (`deployments/testnet.json`). `scripts/rotation-testnet.sh` plays a full five-member circle on testnet.
 
 ## Done in the last session
 
-- `SPEC.md`: factory, circle and record in full, including the schedule (due, late, closed), collateral, debts, withheld payouts, compensation on finish, conservation, and what the record guarantees.
-- `kolocred-types`: limits (3 to 20 members, rounds of 60 s to 90 days, grace shorter than a round), `CircleConfig`, `Outcome`, `validate_config` with tests.
-- Constructors: `record(admin)`, `circle(config, record)` re-checking the rules, `factory(admin, circle_wasm, record)`.
-- Decisions: record guarantees after reading the competing circle contracts, collateral and debts, one-minute rounds, Windows GNU builds, two accepted audit advisories.
+- `record`: factory link, registration by the factory only, append-only `log` and `log_finish`, summaries, admin transfer, time-locked upgrades.
+- `circle`: join, start, contribute (on time or late), `close_round` with collateral, debts and payouts, finish with compensation, withdraw, views.
+- `factory`: `create_circle` deploying and registering in one transaction, `set_circle_wasm`, admin, upgrades.
+- Spec: member state in one instance entry, compensation order, event encoding.
+- CI builds the wasm before clippy, tests and coverage, because the factory's tests deploy the real circle wasm.
 
 ## In progress
 
@@ -23,18 +24,18 @@ M0 bootstrap is done: `SPEC.md` is complete for all three contracts, the workspa
 
 ## Next step
 
-M1, in this order (each a few small commits, spec already written): `record` (`set_factory`, `register_circle`, `log`, `log_finish`, views, admin transfer and upgrades); `circle` (join, start, contribute, close_round, finish, withdraw, views); `factory` (`create_circle` deploying the real circle wasm and registering it, `set_circle_wasm`, admin and upgrades); tests for a full 5-member rotation, a late payment, a missed payment paid from collateral, a default with compensation, and conservation; `scripts/deploy-testnet.sh`; a scripted testnet rotation with one-minute rounds.
+M4 for this repo: `THREAT_MODEL.md` (organizer collusion, collateral sizing, privacy of records, issuer freeze) and the Wave issues listed in `docs/PROJECT_PLAN.md` ("Starter issues"), plus a batched finish for large circles. The app (`kolocred-app` M3) is the next build milestone across the project.
 
 ## Open questions
 
-- Which repos or issues Pafekzy takes on, so two people never change the same files at once (suggested: `kolocred-credit-api`).
-- Testnet asset for the scripted rotation: a test USDC issued by the deployer, as CropVane did, unless the owners prefer Circle's testnet USDC.
+- Testnet asset: the deployer's test USDC is used now; switch to Circle's testnet USDC only if the owners want it.
 
 ## Things that will bite you
 
-- Savings circles are already well covered in Drips Wave (about 9 approved repos on 2026-12-04: Ajosave, OpenAjo, CircleUp, Moistello, EsuStellar and others). KoloCred must stand out on what they do not do well: a trustworthy, append-only contribution record per member and a credit API that lenders can query only with the member's consent. Do not copy their features or names.
-- On Windows, set `RUSTUP_TOOLCHAIN=1.100.0-x86_64-pc-windows-gnu`; otherwise rustup starts downloading the MSVC toolchain. When a test uses another contract's crate as a dev-dependency, the Windows GNU linker can fail with "export ordinal too large"; CropVane worked around it with a linker wrapper used per command, never in repo config.
-- `circle` tests in M1 need the real token: register a Stellar Asset Contract in tests and mint to members.
+- Savings circles are already well covered in Drips Wave (Ajosave, OpenAjo, CircleUp, Moistello, EsuStellar and others). KoloCred stands out on the trustworthy record and consented lender access; keep the guarantees in `SPEC.md` intact.
+- Run `stellar contract build --locked` before `cargo test` or clippy: the factory's tests `include_bytes!` the built circle wasm.
+- On Windows, set `RUSTUP_TOOLCHAIN=1.100.0-x86_64-pc-windows-gnu`. The circle and factory tests use other contracts as dev-dependencies, which hits the Windows GNU linker's "export ordinal too large"; use a local linker wrapper per command (`CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER`), never in repo config. Linux CI is unaffected.
+- A 20-member circle where everyone misses a round makes 20 record calls in one `close_round`; the last round adds 20 `log_finish` calls. Fine for the 5-member testnet runs; watch transaction limits for large circles.
 
 ## Do not change without asking
 
