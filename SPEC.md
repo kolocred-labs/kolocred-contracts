@@ -197,6 +197,7 @@ The append-only history lenders rely on.
 | `PendingUpgrade` | instance | `PendingUpgrade` |
 | `Circle(Address)` | persistent | `bool`, registered by the factory |
 | `Logged(Address, Address, u32)` | persistent | `Outcome`, for (circle, member, round) |
+| `Finished(Address, Address)` | persistent | `bool` defaulted, for (circle, member) |
 | `Summary(Address)` | persistent | `Summary` of a member |
 
 ```text
@@ -239,6 +240,10 @@ Rules:
 | 5 | `AlreadyLogged` |
 | 6 | `UpgradeNotProposed` |
 | 7 | `UpgradeDelayNotElapsed` |
+
+## Events
+
+Every event is a `#[contractevent]`: the first topic is the event name in snake case (for example `logged`), followed by the fields marked as topics, shown in braces in the tables above. The other fields form the event data as a map keyed by field name, for example `logged` has topics `["logged", member, circle]` and data `{ round, outcome, amount }`. `Outcome` is encoded as a one-element vector holding its name (`["OnTime"]`, `["Late"]` or `["Missed"]`).
 
 ## Deployment order
 
