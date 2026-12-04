@@ -225,7 +225,14 @@ impl SavingsRecord {
 
     /// Records how `member`'s contribution for `round` of `circle` ended.
     /// `amount` is what the member paid; 0 for a missed round.
-    pub fn log(env: Env, circle: Address, member: Address, round: u32, outcome: Outcome, amount: i128) {
+    pub fn log(
+        env: Env,
+        circle: Address,
+        member: Address,
+        round: u32,
+        outcome: Outcome,
+        amount: i128,
+    ) {
         require_circle(&env, &circle);
         let key = DataKey::Logged(circle.clone(), member.clone(), round);
         if env.storage().persistent().has(&key) {

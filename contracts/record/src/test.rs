@@ -234,7 +234,13 @@ fn log_needs_the_circle_itself_to_sign() {
             invoke: &MockAuthInvoke {
                 contract: &record.address,
                 fn_name: "log",
-                args: (circle.clone(), member.clone(), 1u32, Outcome::OnTime, 100i128)
+                args: (
+                    circle.clone(),
+                    member.clone(),
+                    1u32,
+                    Outcome::OnTime,
+                    100i128,
+                )
                     .into_val(&env),
                 sub_invokes: &[],
             },
