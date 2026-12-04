@@ -1,0 +1,20 @@
+[package]
+name = "kolocred-circle"
+description = "KoloCred savings circle: collateral, rounds, contributions, payouts and defaults for one circle."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["lib", "cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+kolocred-types = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
