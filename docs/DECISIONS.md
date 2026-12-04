@@ -2,6 +2,47 @@
 
 Architecture and product decisions for this repo, newest first. Add an entry whenever a choice is made that the PRD, SPEC or standards do not already settle. Never edit an old entry; if a decision changes, add a new entry that supersedes it.
 
+## 2026-12-04: Prior art and what the record must guarantee
+
+- Status: accepted
+- Context: about nine savings-circle repos are already in the Stellar Wave. Their contracts were read (public functions and reputation logic only; no code copied) before writing `SPEC.md`. CircleUp's reputation is a count of completed rounds written by callers an admin authorizes; OpenAjo stores completions and defaults, written by admin-set reporters, and its admin can rewrite a member's numbers (`correct`). None record late versus on-time payments or the amount saved, and none tie access to the member's consent.
+- Decision: the `record` accepts writes only from circles the factory deployed and registered in the same transaction; it has no edit or delete function for anyone; it keeps on-time, late and missed rounds, the amount saved and circles completed or defaulted; circles have no admin or upgrade.
+- Reason: a credit record is only useful to a lender if no operator can inflate or erase it. This is what makes KoloCred different, so it is enforced by the contracts, not by policy.
+- Consequences: a mistake in the record cannot be corrected on chain; the credit API may show context next to an entry but never changes it. Bugs in `circle` logic are fixed for future circles by changing the factory's wasm hash.
+
+## 2026-12-04: Collateral, debts and compensation
+
+- Status: accepted
+- Context: the PRD fixes collateral at one contribution and says a member whose collateral runs out is defaulted and their later payouts are reduced. It does not say where the withheld money goes.
+- Decision: a missed contribution is taken from collateral; any part not covered becomes the member's `Debt`. A defaulted member's later payout is withheld up to their debt into `Recovered`. When the circle finishes, `Recovered` is paid to members who received a short pot, in payout order, with their remaining collateral.
+- Reason: members who were shorted by someone else's default are made whole first, every token is accounted for, and the rule is deterministic with at most 20 members.
+- Consequences: tests must show that everything paid in equals everything paid out in every scenario (SPEC.md, "Conservation").
+
+## 2026-12-04: One-minute minimum round
+
+- Status: accepted
+- Context: the PRD speaks of rounds in days, but M1 must script a full rotation on testnet.
+- Options: a minimum of one day (a 5-member testnet rotation takes 5 days); a separate testnet build; a one-minute minimum.
+- Decision: `MIN_ROUND_SECS` is 60 seconds and `MAX_ROUND_SECS` 90 days; the app offers whole days.
+- Reason: one build for testnet and production, and a full rotation scripted in minutes.
+- Consequences: nothing on chain stops an organizer from choosing very short rounds; the app is where sensible defaults live.
+
+## 2026-12-04: Local Windows builds use the GNU toolchain
+
+- Status: accepted
+- Context: the maintainer's Windows machine has no Visual Studio C++ build tools, so the default MSVC toolchain cannot link build scripts.
+- Decision: build and test locally with `1.100.0-x86_64-pc-windows-gnu` via `RUSTUP_TOOLCHAIN`; CI uses Linux and the pinned `1.100.0`.
+- Reason: same compiler version, no extra install of several gigabytes.
+- Consequences: documented in the README quick start; CI remains the reference build.
+
+## 2026-12-04: Two audit advisories accepted until soroban-sdk upgrades
+
+- Status: accepted
+- Context: `cargo audit` reports RUSTSEC-2026-0387 (crypto-bigint 0.5.5) and RUSTSEC-2026-0620 (curve25519-dalek 4.1.3), both reached only through `soroban-env-host`, which runs in tests and tooling, never in the deployed wasm.
+- Decision: ignore both in `.cargo/audit.toml`, with the dependency path written there.
+- Reason: the patched versions need a soroban-sdk release that does not exist yet; the contracts on chain do not link either crate.
+- Consequences: remove each ignore as soon as soroban-sdk moves past it.
+
 ## 2026-12-04: Renamed to KoloCred, organization kolocred-labs
 
 - Status: accepted (supersedes the 2026-11-28 names entry)
