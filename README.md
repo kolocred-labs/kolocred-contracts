@@ -1,30 +1,88 @@
 # kolocred-contracts
 
-Part of **KoloCred**. Soroban smart contracts (Rust).
+Soroban smart contracts for **KoloCred**: rotating savings circles (Ajo, Esusu, chama, tontine) whose contributions become a savings record that lenders can trust.
 
-Rotating savings circles (Ajo, Esusu, chama, tontine) on Soroban: members contribute a fixed USDC amount each round and one member receives the pot each round. Every on-time contribution becomes part of a member's verifiable savings record, which lenders can read (with the member's consent) as evidence of reliability.
+Members of a circle contribute a fixed USDC amount each round, and one member receives the pot each round in a fixed order. Every contribution, on time, late or missed, is written to an append-only record. With the member's consent, a lender can read that record through [`kolocred-credit-api`](https://github.com/kolocred-labs/kolocred-credit-api) as evidence of reliability.
+
+## Why this record can be trusted
+
+- **Only real circles write it.** The `record` contract accepts entries only from circles the `factory` deployed and registered in the same transaction. No admin can add another writer.
+- **History is append-only.** No function edits, corrects or deletes an entry, the admin's included.
+- **Behaviour, not a score.** The record keeps on-time, late and missed rounds, the amount saved and circles completed or defaulted.
+- **Running circles cannot change.** A `circle` has no admin and no upgrade path.
+- **Nothing personal on chain.** Addresses, amounts and outcomes only.
+
+## Contracts
+
+```mermaid
+flowchart LR
+  Organizer -->|create_circle| Factory[factory]
+  Factory -->|deploys| Circle[circle]
+  Factory -->|register_circle| Record[record]
+  Members[Member wallets] -->|join / contribute| Circle
+  Circle -->|log outcomes| Record
+  CreditAPI[kolocred-credit-api] -->|reads events| Record
+```
+
+| Contract | Path | What it does |
+| --- | --- | --- |
+| `factory` | [`contracts/factory`](contracts/factory) | Checks a circle's rules, deploys it and registers it with the record |
+| `circle` | [`contracts/circle`](contracts/circle) | One circle: collateral, rounds, contributions, payouts, missed payments and defaults |
+| `record` | [`contracts/record`](contracts/record) | The append-only savings record and each member's summary |
+| `kolocred-types` | [`crates/types`](crates/types) | Shared constants and `validate_config`, the one place circle rules are checked |
+
+The full interface (functions, storage, errors, events and the payout rules) is in [`SPEC.md`](SPEC.md).
 
 ## Status
 
-Milestone M0 (bootstrap) not started. See [`HANDOFF.md`](HANDOFF.md) for the current state and the next step.
+| Milestone | State |
+| --- | --- |
+| M0 bootstrap: spec, workspace, constructors, CI | done |
+| M1 contracts: full rotation, late, missed and default, testnet deploy | next |
+| M2 credit API, M3 app, M4 Wave-ready | planned |
+
+Not audited. Testnet only; do not use with real funds. See [`HANDOFF.md`](HANDOFF.md) for the current state and the next step.
+
+## Quick start
+
+Requirements: [Rust via rustup](https://rustup.rs) and the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) 28.1.0. `rust-toolchain.toml` makes rustup install Rust 1.100.0 with the `wasm32v1-none` target on first use.
+
+```bash
+git clone https://github.com/kolocred-labs/kolocred-contracts.git
+cd kolocred-contracts
+cargo test                          # unit tests for every crate
+cargo clippy --all-targets -- -D warnings
+stellar contract build --locked     # wasm in target/wasm32v1-none/release/
+python3 scripts/check-wasm-sizes.py # compare with size-budgets.json
+```
+
+On Windows without the Visual Studio C++ build tools, use the GNU toolchain for the same Rust version:
+
+```powershell
+rustup toolchain install 1.100.0-x86_64-pc-windows-gnu --target wasm32v1-none --component rustfmt --component clippy
+$env:RUSTUP_TOOLCHAIN = "1.100.0-x86_64-pc-windows-gnu"
+```
+
+## Contributing
+
+Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`AGENTS.md`](AGENTS.md). Change `SPEC.md` first, in its own commit, then the code and tests. Report security problems privately through the Security tab ([`SECURITY.md`](SECURITY.md)).
 
 ## Documents
 
 | Document | What it holds |
 | --- | --- |
 | [`docs/PRD.md`](docs/PRD.md) | What the product must do and for whom |
-| [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) | The full project plan: every repo, milestones, starter issues |
+| [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) | Every repo, milestones and starter issues |
 | [`SPEC.md`](SPEC.md) | This repo's specification |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | How this repo fits into KoloCred |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Components, trust boundaries and state |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Dated decisions |
 | [`docs/standards/`](docs/standards/) | Engineering standards shared by every KoloCred repo |
-| [`AGENTS.md`](AGENTS.md) | Rules for anyone, human or agent, changing this repo |
 
 ## Other KoloCred repos
 
-- [`kolocred-app`](../kolocred-app) (Mobile app (React Native, Expo))
-- [`kolocred-credit-api`](../kolocred-credit-api) (TypeScript service (Fastify, PostgreSQL))
+- [`kolocred-app`](https://github.com/kolocred-labs/kolocred-app): mobile app for members and organizers (React Native, Expo)
+- [`kolocred-credit-api`](https://github.com/kolocred-labs/kolocred-credit-api): indexes the record and serves it to lenders with the member's consent (TypeScript, Fastify, PostgreSQL)
 
-## Quick start
+## Licence
 
-Added at milestone M0. It will take a new contributor from `git clone` to a running local setup.
+[Apache-2.0](LICENSE).
