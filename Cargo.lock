@@ -1107,6 +1107,7 @@ dependencies = [
 name = "kolocred-circle"
 version = "0.1.0"
 dependencies = [
+ "kolocred-record",
  "kolocred-types",
  "soroban-sdk",
 ]
