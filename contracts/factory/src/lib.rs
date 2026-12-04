@@ -5,8 +5,14 @@
 //! See `SPEC.md`, section "`factory` contract".
 #![no_std]
 
-use kolocred_types::{INSTANCE_EXTEND_TO, INSTANCE_THRESHOLD};
-use soroban_sdk::{contract, contracterror, contractimpl, contracttype, Address, BytesN, Env};
+use kolocred_types::{
+    validate_config, CircleConfig, ConfigIssue, PendingUpgrade, RecordClient, INSTANCE_EXTEND_TO,
+    INSTANCE_THRESHOLD, UPGRADE_DELAY_LEDGERS,
+};
+use soroban_sdk::{
+    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, Address,
+    BytesN, ContractExecutable, Env,
+};
 
 #[contracttype]
 #[derive(Clone)]
@@ -15,6 +21,7 @@ enum DataKey {
     CircleWasm,
     Record,
     CircleCount,
+    PendingUpgrade,
 }
 
 /// Errors of the factory contract. Codes are fixed: append, never renumber.
@@ -31,6 +38,66 @@ pub enum FactoryError {
     UpgradeDelayNotElapsed = 7,
 }
 
+impl From<ConfigIssue> for FactoryError {
+    fn from(issue: ConfigIssue) -> Self {
+        match issue {
+            ConfigIssue::TooFewMembers => FactoryError::TooFewMembers,
+            ConfigIssue::TooManyMembers => FactoryError::TooManyMembers,
+            ConfigIssue::DuplicateMember => FactoryError::DuplicateMember,
+            ConfigIssue::InvalidAmount => FactoryError::InvalidAmount,
+            ConfigIssue::InvalidSchedule => FactoryError::InvalidSchedule,
+        }
+    }
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CircleCreated {
+    #[topic]
+    pub circle: Address,
+    #[topic]
+    pub organizer: Address,
+    pub members: u32,
+    pub contribution: i128,
+    pub round_secs: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CircleWasmSet {
+    #[topic]
+    pub circle_wasm: BytesN<32>,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AdminTransferred {
+    #[topic]
+    pub new_admin: Address,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UpgradeProposed {
+    #[topic]
+    pub wasm_hash: BytesN<32>,
+    pub executable_at_ledger: u32,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UpgradeExecuted {
+    #[topic]
+    pub wasm_hash: BytesN<32>,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UpgradeCancelled {
+    #[topic]
+    pub wasm_hash: BytesN<32>,
+}
+
 #[contract]
 pub struct CircleFactory;
 
@@ -38,6 +105,32 @@ fn bump_instance(env: &Env) {
     env.storage()
         .instance()
         .extend_ttl(INSTANCE_THRESHOLD, INSTANCE_EXTEND_TO);
+}
+
+fn get<V: soroban_sdk::TryFromVal<Env, soroban_sdk::Val>>(env: &Env, key: &DataKey) -> V {
+    env.storage()
+        .instance()
+        .get(key)
+        .expect("set by the constructor")
+}
+
+fn admin(env: &Env) -> Address {
+    get(env, &DataKey::Admin)
+}
+
+fn pending(env: &Env) -> PendingUpgrade {
+    match env.storage().instance().get(&DataKey::PendingUpgrade) {
+        Some(pending) => pending,
+        None => panic_with_error!(env, FactoryError::UpgradeNotProposed),
+    }
+}
+
+/// The deployment salt for the `count`-th circle: the count, big-endian, in
+/// the last four bytes.
+fn salt(env: &Env, count: u32) -> BytesN<32> {
+    let mut bytes = [0u8; 32];
+    bytes[28..].copy_from_slice(&count.to_be_bytes());
+    BytesN::from_array(env, &bytes)
 }
 
 #[contractimpl]
@@ -53,33 +146,132 @@ impl CircleFactory {
         bump_instance(&env);
     }
 
-    pub fn admin(env: Env) -> Address {
+    /// Checks `config`, deploys a circle with it and registers the circle
+    /// with the record, all in one transaction. Signed by the organizer.
+    pub fn create_circle(env: Env, config: CircleConfig) -> Address {
+        config.organizer.require_auth();
+        if let Err(issue) = validate_config(&config) {
+            panic_with_error!(&env, FactoryError::from(issue));
+        }
+        let count: u32 = get(&env, &DataKey::CircleCount);
+        let wasm: BytesN<32> = get(&env, &DataKey::CircleWasm);
+        let record: Address = get(&env, &DataKey::Record);
+
+        let circle = env
+            .deployer()
+            .with_current_contract(salt(&env, count))
+            .deploy_contract(
+                ContractExecutable::Wasm(wasm),
+                (config.clone(), record.clone()),
+            );
+        RecordClient::new(&env, &record).register_circle(&circle);
+
         env.storage()
             .instance()
-            .get(&DataKey::Admin)
-            .expect("set by the constructor")
+            .set(&DataKey::CircleCount, &(count + 1));
+        bump_instance(&env);
+        CircleCreated {
+            circle: circle.clone(),
+            organizer: config.organizer,
+            members: config.members.len(),
+            contribution: config.contribution,
+            round_secs: config.round_secs,
+        }
+        .publish(&env);
+        circle
+    }
+
+    /// Installs a new circle wasm for circles created from now on. Circles
+    /// already created keep their code.
+    pub fn set_circle_wasm(env: Env, circle_wasm: BytesN<32>) {
+        admin(&env).require_auth();
+        env.storage()
+            .instance()
+            .set(&DataKey::CircleWasm, &circle_wasm);
+        bump_instance(&env);
+        CircleWasmSet { circle_wasm }.publish(&env);
+    }
+
+    pub fn admin(env: Env) -> Address {
+        admin(&env)
     }
 
     pub fn circle_wasm(env: Env) -> BytesN<32> {
-        env.storage()
-            .instance()
-            .get(&DataKey::CircleWasm)
-            .expect("set by the constructor")
+        get(&env, &DataKey::CircleWasm)
     }
 
     pub fn record(env: Env) -> Address {
-        env.storage()
-            .instance()
-            .get(&DataKey::Record)
-            .expect("set by the constructor")
+        get(&env, &DataKey::Record)
     }
 
     /// Circles created so far; also the salt of the next deployment.
     pub fn circle_count(env: Env) -> u32 {
-        env.storage()
-            .instance()
-            .get(&DataKey::CircleCount)
-            .expect("set by the constructor")
+        get(&env, &DataKey::CircleCount)
+    }
+
+    /// Hands the admin role to `new_admin`; both must sign.
+    pub fn transfer_admin(env: Env, new_admin: Address) {
+        admin(&env).require_auth();
+        new_admin.require_auth();
+        env.storage().instance().set(&DataKey::Admin, &new_admin);
+        bump_instance(&env);
+        AdminTransferred { new_admin }.publish(&env);
+    }
+
+    /// Proposes installing `wasm_hash` after `UPGRADE_DELAY_LEDGERS`. A new
+    /// proposal replaces a pending one and restarts the delay.
+    pub fn propose_upgrade(env: Env, wasm_hash: BytesN<32>) {
+        admin(&env).require_auth();
+        let executable_at_ledger = env
+            .ledger()
+            .sequence()
+            .saturating_add(UPGRADE_DELAY_LEDGERS);
+        env.storage().instance().set(
+            &DataKey::PendingUpgrade,
+            &PendingUpgrade {
+                wasm_hash: wasm_hash.clone(),
+                executable_at_ledger,
+            },
+        );
+        bump_instance(&env);
+        UpgradeProposed {
+            wasm_hash,
+            executable_at_ledger,
+        }
+        .publish(&env);
+    }
+
+    /// Installs the pending upgrade once its delay has passed.
+    pub fn execute_upgrade(env: Env) {
+        admin(&env).require_auth();
+        let pending = pending(&env);
+        if env.ledger().sequence() < pending.executable_at_ledger {
+            panic_with_error!(&env, FactoryError::UpgradeDelayNotElapsed);
+        }
+        env.storage().instance().remove(&DataKey::PendingUpgrade);
+        bump_instance(&env);
+        UpgradeExecuted {
+            wasm_hash: pending.wasm_hash.clone(),
+        }
+        .publish(&env);
+        env.deployer()
+            .update_current_contract(ContractExecutable::Wasm(pending.wasm_hash));
+    }
+
+    /// Withdraws the pending upgrade.
+    pub fn cancel_upgrade(env: Env) {
+        admin(&env).require_auth();
+        let pending = pending(&env);
+        env.storage().instance().remove(&DataKey::PendingUpgrade);
+        bump_instance(&env);
+        UpgradeCancelled {
+            wasm_hash: pending.wasm_hash,
+        }
+        .publish(&env);
+    }
+
+    pub fn pending_upgrade(env: Env) -> Option<PendingUpgrade> {
+        env.storage().instance().get(&DataKey::PendingUpgrade)
     }
 }
 
