@@ -2,6 +2,28 @@
 
 Architecture and product decisions for this repo, newest first. Add an entry whenever a choice is made that the PRD, SPEC or standards do not already settle. Never edit an old entry; if a decision changes, add a new entry that supersedes it.
 
+## 2026-12-04: Circle members' state in one instance entry
+
+- Status: accepted
+- Context: `close_round` touches every member. With per-member persistent entries, a 20-member circle reads and writes dozens of entries in one transaction, close to Soroban's per-transaction entry limits.
+- Decision: keep every member's collateral, debt, shortfall, claimable amount, default flag and last paid round in one `Map` in instance storage; only each contribution's outcome is a persistent entry.
+- Reason: the circle's own state is one entry whatever the size; a map of 20 small structs is well within the instance size limit.
+- Consequences: the remaining per-member cost of `close_round` is the call to `record` for each member who missed, and of the last `close_round` the `log_finish` call for every member. Splitting finishing into its own call for large circles is a candidate Wave issue.
+
+## 2026-12-04: Compensation goes first to members who never defaulted
+
+- Status: accepted (refines "Collateral, debts and compensation")
+- Context: a defaulted member can also have received a short pot, for example when they missed their own round. Paying them compensation from what was withheld from them would reward the default.
+- Decision: when a circle finishes, what was withheld is handed out to members with a shortfall who never defaulted, in payout order, and only then to defaulted members.
+- Consequences: covered by the scenario tests, including one where a debt is never recovered and the last recipient bears it.
+
+## 2026-12-04: Test USDC issued by the deployer on testnet
+
+- Status: accepted
+- Context: circles need an asset; Circle's testnet USDC cannot be minted on demand for scripted runs.
+- Decision: `scripts/deploy-testnet.sh` uses `USDC` issued by the admin identity, wrapped in its Stellar Asset Contract; `scripts/rotation-testnet.sh` mints it to five member identities.
+- Consequences: the asset id is in `deployments/testnet.json`; circles accept any asset, so the app can use another one later.
+
 ## 2026-12-04: Prior art and what the record must guarantee
 
 - Status: accepted
