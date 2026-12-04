@@ -50,9 +50,9 @@ Requirements: [Rust via rustup](https://rustup.rs) and the [Stellar CLI](https:/
 ```bash
 git clone https://github.com/kolocred-labs/kolocred-contracts.git
 cd kolocred-contracts
-cargo test                          # unit tests for every crate
+stellar contract build --locked     # wasm in target/wasm32v1-none/release/ (needed by the tests)
+cargo test                          # unit and scenario tests for every crate
 cargo clippy --all-targets -- -D warnings
-stellar contract build --locked     # wasm in target/wasm32v1-none/release/
 python3 scripts/check-wasm-sizes.py # compare with size-budgets.json
 ```
 

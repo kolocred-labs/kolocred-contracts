@@ -8,9 +8,9 @@
 
 ```bash
 cargo fmt --all --check
+stellar contract build --locked     # first: the factory's tests deploy the circle wasm
 cargo clippy --all-targets -- -D warnings
 cargo test
-stellar contract build --locked
 python3 scripts/check-wasm-sizes.py
 ```
 
