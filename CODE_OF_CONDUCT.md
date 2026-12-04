@@ -59,9 +59,9 @@ representative at an online or offline event.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the community leaders responsible for enforcement, the CropVane
+reported to the community leaders responsible for enforcement, the KoloCred
 maintainers, through the private "Report a vulnerability" form in this
-repository's Security tab or by direct message to an owner of the cropvane
+repository's Security tab or by direct message to an owner of the kolocred-labs
 GitHub organization.
 All complaints will be reviewed and investigated promptly and fairly.
 
