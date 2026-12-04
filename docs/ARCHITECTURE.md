@@ -26,10 +26,12 @@ This repo: **kolocred-contracts** (Soroban smart contracts (Rust)).
 
 ## Inside this repo
 
-Filled in at M0 from `SPEC.md`: one row per module or contract, with its path and responsibility.
-
 | Component | Path | Responsibility |
 | --- | --- | --- |
+| `kolocred-types` | `crates/types` | TTL and upgrade constants, member and round limits, `CircleConfig`, `Outcome`, and `validate_config`, the only place circle rules are checked |
+| `factory` | `contracts/factory` | Validates a `CircleConfig`, deploys a `circle` from the installed wasm hash, registers it with `record` in the same transaction; admin can change the wasm for future circles and upgrade itself behind a time lock |
+| `circle` | `contracts/circle` | One circle's whole life: joining with collateral, start, contributions, closing rounds, missed payments from collateral, debts, payouts, finishing and withdrawals; no admin, no upgrade |
+| `record` | `contracts/record` | Append-only history per (circle, member, round) and a `Summary` per member; accepts writes only from registered circles |
 
 ## Data flow
 
@@ -39,12 +41,20 @@ Filled in at M1: step by step for the main flow, naming which component does eac
 
 | Boundary | What crosses it | How it is checked |
 | --- | --- | --- |
-| User wallet to contract | signed invocation | `require_auth` on the acting address |
+| User wallet to contract | signed invocation | `require_auth` on the acting address (member, organizer or admin) |
+| `factory` to `record` | `register_circle(circle)` | `require_auth()` on the factory address stored once in `record`; only the factory contract itself can satisfy it |
+| `circle` to `record` | `log` and `log_finish` | `circle.require_auth()` plus the circle must be registered; each entry accepted once |
+| `circle` to token | contribution, collateral and payout transfers | the Stellar Asset Contract checks the member's authorization; the circle tracks every amount internally |
+| Admin to `factory` / `record` | wasm hash, admin transfer, upgrades | admin auth; upgrades wait `UPGRADE_DELAY_LEDGERS` (about two days) after being proposed, in public events |
 
 ## State
 
 | Where | What is stored | Who can change it |
 | --- | --- | --- |
+| `factory` instance | admin, circle wasm hash, record address, circle count | admin (wasm hash, admin, upgrade); `create_circle` increments the count |
+| `circle` instance | the circle's rules, status, open round, pot, recovered amount | only the circle's own functions; nothing after creation can change the rules |
+| `circle` persistent | per member: joined, collateral, debt, shortfall, outcome per round, claimable | the circle's functions, following `SPEC.md` |
+| `record` persistent | registered circles, one outcome per (circle, member, round), a summary per member | registered circles append; nobody edits or deletes |
 
 ## External dependencies
 
