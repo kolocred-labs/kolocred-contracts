@@ -1,0 +1,32 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/types",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/kolocred-labs/kolocred-contracts"
+rust-version = "1.100.0"
+
+[workspace.dependencies]
+soroban-sdk = "29.0.1"
+kolocred-types = { path = "crates/types" }
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+debug-assertions = false
+panic = "abort"
+codegen-units = 1
+lto = true
+
+# Same as release, with debug assertions and logs kept, for diagnosing a
+# contract on testnet without changing its behaviour.
+[profile.release-with-logs]
+inherits = "release"
+debug-assertions = true

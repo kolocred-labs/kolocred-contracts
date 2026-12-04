@@ -1,0 +1,8 @@
+# An exact version, not "stable": clippy, the wasm size budgets and the
+# generated code all depend on the compiler, so it changes only in a commit.
+# CI installs this same toolchain through .github/actions/setup-rust.
+[toolchain]
+channel = "1.100.0"
+targets = ["wasm32v1-none"]
+profile = "minimal"
+components = ["rustfmt", "clippy"]
