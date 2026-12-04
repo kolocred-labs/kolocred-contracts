@@ -4,7 +4,7 @@
 //! `kolocred-types`"); change the specification first.
 #![no_std]
 
-use soroban_sdk::{contracttype, Address, BytesN, Vec};
+use soroban_sdk::{contractclient, contracttype, Address, BytesN, Env, Vec};
 
 /// About one day of ledgers at Stellar's usual 5-second close time.
 pub const DAY_IN_LEDGERS: u32 = 17_280;
@@ -115,6 +115,19 @@ pub fn validate_config(config: &CircleConfig) -> Result<(), ConfigIssue> {
 pub struct PendingUpgrade {
     pub wasm_hash: BytesN<32>,
     pub executable_at_ledger: u32,
+}
+
+/// The `record` functions that circles and the factory call. Declared here,
+/// not imported from the record crate, so neither contract links the record's
+/// code into its own wasm.
+#[contractclient(name = "RecordClient")]
+pub trait RecordInterface {
+    /// Called by the factory in the transaction that deploys `circle`.
+    fn register_circle(env: Env, circle: Address);
+    /// Called by a circle for each member's contribution or missed round.
+    fn log(env: Env, circle: Address, member: Address, round: u32, outcome: Outcome, amount: i128);
+    /// Called by a circle for each member when it finishes.
+    fn log_finish(env: Env, circle: Address, member: Address, defaulted: bool);
 }
 
 #[cfg(test)]
