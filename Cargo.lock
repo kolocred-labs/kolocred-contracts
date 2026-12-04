@@ -1112,6 +1112,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kolocred-factory"
+version = "0.1.0"
+dependencies = [
+ "kolocred-types",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "kolocred-record"
 version = "0.1.0"
 dependencies = [
