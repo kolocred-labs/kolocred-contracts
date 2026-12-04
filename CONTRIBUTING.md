@@ -10,7 +10,8 @@
 cargo fmt --all --check
 cargo clippy --all-targets -- -D warnings
 cargo test
-stellar contract build
+stellar contract build --locked
+python3 scripts/check-wasm-sizes.py
 ```
 
 6. Open a pull request with `Closes #<issue>`, what changed, and how you tested it.

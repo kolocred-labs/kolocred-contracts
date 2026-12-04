@@ -17,10 +17,11 @@ You are working on `kolocred-contracts`, part of KoloCred. These rules apply to 
 cargo fmt --all --check
 cargo clippy --all-targets -- -D warnings
 cargo test
-stellar contract build
+stellar contract build --locked
+python3 scripts/check-wasm-sizes.py
 ```
 
-Until milestone M0 creates the project files, these commands will not run yet; M0 is what makes them work.
+On Windows without the Visual Studio C++ build tools, set `RUSTUP_TOOLCHAIN=1.100.0-x86_64-pc-windows-gnu` first (README, "Quick start").
 
 ## Checklists for this repo
 
