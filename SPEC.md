@@ -41,7 +41,7 @@ The savings record is the product, so it has to be trustworthy even if an operat
 | `PERSISTENT_THRESHOLD` / `PERSISTENT_EXTEND_TO` | 30 / 90 days in ledgers | persistent storage TTL |
 | `UPGRADE_DELAY_LEDGERS` | 34,560 (about 2 days) | time lock between proposing and executing an upgrade |
 | `MIN_MEMBERS` / `MAX_MEMBERS` | 3 / 20 | members per circle |
-| `MIN_ROUND_SECS` / `MAX_ROUND_SECS` | 1 day / 90 days | length of a round |
+| `MIN_ROUND_SECS` / `MAX_ROUND_SECS` | 60 seconds / 90 days | length of a round (one minute so a full rotation can be scripted on testnet; the app offers whole days) |
 | `CircleConfig` | contract type, below | the fixed rules of one circle |
 | `Outcome` | `OnTime`, `Late`, `Missed` | how a member's contribution for a round ended |
 | `validate_config(&CircleConfig) -> Result<(), ConfigIssue>` | pure function | the one place circle rules are checked; used by `factory` and by `circle`'s constructor |
