@@ -1,0 +1,32 @@
+name: Install Stellar CLI
+description: >
+  Download the pinned Stellar CLI release, check its SHA-256 against the value
+  recorded here, and only then put it on PATH.
+
+# The version and checksum live only here. The checksum is the digest GitHub
+# records for the release asset:
+#   gh api repos/stellar/stellar-cli/releases/tags/v<version> \
+#     -q '.assets[] | select(.name | test("x86_64-unknown-linux-gnu.tar.gz$")) | .digest'
+
+runs:
+  using: composite
+  steps:
+    - name: Download, verify and install
+      shell: bash
+      env:
+        STELLAR_CLI_VERSION: "28.1.0"
+        STELLAR_CLI_SHA256: "c1680deee94301d33ada7a17f98411e642a4248c727afbd2e43050d345746462"
+      run: |
+        set -euo pipefail
+        archive="stellar-cli-${STELLAR_CLI_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+        url="https://github.com/stellar/stellar-cli/releases/download/v${STELLAR_CLI_VERSION}/${archive}"
+        dir=$(mktemp -d)
+        curl -sSfL -o "$dir/$archive" "$url"
+        if ! echo "${STELLAR_CLI_SHA256}  $dir/$archive" | sha256sum -c -; then
+          echo "::error::Checksum mismatch for $archive: expected ${STELLAR_CLI_SHA256}, got $(sha256sum "$dir/$archive" | cut -d' ' -f1)."
+          exit 1
+        fi
+        tar -xzf "$dir/$archive" -C "$dir" stellar
+        sudo install -m 0755 "$dir/stellar" /usr/local/bin/stellar
+        rm -rf "$dir"
+        stellar --version
