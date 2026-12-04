@@ -35,7 +35,13 @@ This repo: **kolocred-contracts** (Soroban smart contracts (Rust)).
 
 ## Data flow
 
-Filled in at M1: step by step for the main flow, naming which component does each step.
+One circle, from creation to the record (exercised end to end by `scripts/rotation-testnet.sh`):
+
+1. The organizer calls `factory.create_circle(config)`. The factory checks the rules with `validate_config`, deploys a `circle` from the installed wasm with the config and the record address, and calls `record.register_circle(circle)`, all in one transaction.
+2. Each member calls `circle.join(member)`, which moves one contribution of USDC into the circle as collateral. The organizer calls `start()` once everyone has joined; round 1 is due `round_secs` later.
+3. Each round, members call `contribute(member)`. The circle takes the USDC and calls `record.log(circle, member, round, OnTime or Late, amount)`.
+4. After the round's late period, anyone calls `close_round()`. For each member who did not pay, the circle takes up to one contribution from their collateral, adds any rest to their debt, and logs `Missed`. It withholds any debt the recipient owes, pays the rest of the pot, and records a shortfall if the pot was short.
+5. After the last round, the circle hands what it withheld to members with a shortfall, sets what each member can withdraw, and calls `record.log_finish(circle, member, defaulted)` for every member. Members then call `withdraw(member)`.
 
 ## Trust boundaries
 
@@ -52,15 +58,16 @@ Filled in at M1: step by step for the main flow, naming which component does eac
 | Where | What is stored | Who can change it |
 | --- | --- | --- |
 | `factory` instance | admin, circle wasm hash, record address, circle count | admin (wasm hash, admin, upgrade); `create_circle` increments the count |
-| `circle` instance | the circle's rules, status, open round, pot, recovered amount | only the circle's own functions; nothing after creation can change the rules |
-| `circle` persistent | per member: joined, collateral, debt, shortfall, outcome per round, claimable | the circle's functions, following `SPEC.md` |
+| `circle` instance | the circle's rules, status, open round, pot, recovered amount, and one `MemberState` per member (collateral, debt, shortfall, claimable, defaulted, last round paid) | only the circle's own functions; nothing after creation can change the rules |
+| `circle` persistent | the outcome of each contribution per (member, round) | `contribute` only |
 | `record` persistent | registered circles, one outcome per (circle, member, round), a summary per member | registered circles append; nobody edits or deletes |
 
 ## External dependencies
 
 | Dependency | Used for | What happens if it is down |
 | --- | --- | --- |
-| Stellar RPC (testnet) | reads, simulation, submission | to be filled in at M1 |
+| Stellar RPC (testnet) | reads, simulation, submission | nothing moves; a member who cannot pay before a round closes is counted as missed, and collateral covers it |
+| Token (Stellar Asset Contract of the circle's asset) | collateral, contributions, payouts | the circle cannot take or pay money; the asset issuer could freeze balances, so a circle should use an asset whose issuer members trust |
 
 ## Deployment
 
