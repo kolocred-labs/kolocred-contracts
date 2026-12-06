@@ -6,3 +6,9 @@ test_snapshots/
 .env.*
 !.env.example
 .DS_Store
+
+# Build output. testdata/*.wasm are test fixtures (see testdata/README.md).
+node_modules/
+build/
+*.wasm
+!testdata/*.wasm
