@@ -39,7 +39,9 @@ The full interface (functions, storage, errors, events and the payout rules) is 
 | --- | --- |
 | M0 bootstrap: spec, workspace, constructors, CI | done |
 | M1 contracts: full rotation, late, missed and default, testnet deploy | done |
-| M2 credit API, M3 app, M4 Wave-ready | planned |
+| M2 credit API ([`kolocred-credit-api`](https://github.com/kolocred-labs/kolocred-credit-api)) | in progress |
+| M3 member app ([`kolocred-app`](https://github.com/kolocred-labs/kolocred-app), live at [kolocred-app.vercel.app](https://kolocred-app.vercel.app)) | done |
+| M4 Wave-ready: [threat model](docs/THREAT_MODEL.md), [Wave issues](https://github.com/kolocred-labs/kolocred-contracts/issues?q=is%3Aissue+label%3Awave) | in progress |
 
 ## On testnet
 
@@ -47,6 +49,7 @@ The full interface (functions, storage, errors, events and the payout rules) is 
 | --- | --- |
 | `factory` | [`CA37VE4V7LTGVBLEI3C4E2VXSVWGHAHOY3F3IJD6TQYP6ATXHOK6HVDG`](https://stellar.expert/explorer/testnet/contract/CA37VE4V7LTGVBLEI3C4E2VXSVWGHAHOY3F3IJD6TQYP6ATXHOK6HVDG) |
 | `record` | [`CAI2VB76BII74XDNHOM7JC6BKRFJ5C24VL7H66F5BGB7NXF7RTL4PNP4`](https://stellar.expert/explorer/testnet/contract/CAI2VB76BII74XDNHOM7JC6BKRFJ5C24VL7H66F5BGB7NXF7RTL4PNP4) |
+| `circle` code (wasm hash) | `11c7338273df75547d619a16dd7dad04eb39b145570a244d97ff977f3b82d16e` |
 | test USDC | [`CDHXM2FTQSNWBJVL2J4MX357Z72RVRLZI5JMVQPSYGVH3IAV5KKDP2ZU`](https://stellar.expert/explorer/testnet/contract/CDHXM2FTQSNWBJVL2J4MX357Z72RVRLZI5JMVQPSYGVH3IAV5KKDP2ZU) |
 
 All ids are in [`deployments/testnet.json`](deployments/testnet.json). To deploy your own copy, run `scripts/deploy-testnet.sh`; to play a full five-member circle against it with three-minute rounds (one late payment and one miss covered by collateral), run `scripts/rotation-testnet.sh`.
