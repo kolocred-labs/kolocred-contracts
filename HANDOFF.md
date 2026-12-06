@@ -2,7 +2,7 @@
 
 The state of this repo for whoever works on it next, human or agent. Rewrite this file at the end of every working session; do not append a diary. Keep it under one screen.
 
-Last updated: 2026-12-04
+Last updated: 2026-12-06
 
 ## Status
 
@@ -10,13 +10,13 @@ Owner accounts: the GitHub organization `kolocred-labs` has two owners, **OTimil
 
 M1 is done: `record`, `circle` and `factory` implement everything in `SPEC.md`, with 51 tests including the scenario tests, and they are deployed on testnet (`deployments/testnet.json`). `scripts/rotation-testnet.sh` plays a full five-member circle on testnet.
 
+Launch (M4, `docs/standards/11-wave-launch.md` Part B): drips-wave-readiness READY, 100% (one warning: deploy transaction hashes are linked through the deployer's explorer page rather than listed). Threat model: [`docs/THREAT_MODEL.md`](https://github.com/kolocred-labs/kolocred-contracts/blob/main/docs/THREAT_MODEL.md). Application answers: `wave-orgs/kolocred/drips-application-answers.txt` (beside the repos). Live app: https://kolocred-app.vercel.app. The owner applies at drips.network/wave; agents never submit.
+
 ## Done in the last session
 
-- `record`: factory link, registration by the factory only, append-only `log` and `log_finish`, summaries, admin transfer, time-locked upgrades.
-- `circle`: join, start, contribute (on time or late), `close_round` with collateral, debts and payouts, finish with compensation, withdraw, views.
-- `factory`: `create_circle` deploying and registering in one transaction, `set_circle_wasm`, admin, upgrades.
-- Spec: member state in one instance entry, compensation order, event encoding.
-- CI builds the wasm before clippy, tests and coverage, because the factory's tests deploy the real circle wasm.
+- `docs/THREAT_MODEL.md`: assets, actors, trust assumptions, every known attack with its mitigation and open problem.
+- 11 Wave issues (#1-#11), each linked from the threat model where it closes an open problem.
+- SECURITY.md and README link the threat model; README status and deployment table updated; package metadata and `.env.example` for the scripts.
 
 ## In progress
 
@@ -24,7 +24,8 @@ M1 is done: `record`, `circle` and `factory` implement everything in `SPEC.md`, 
 
 ## Next step
 
-M4 for this repo: `THREAT_MODEL.md` (organizer collusion, collateral sizing, privacy of records, issuer freeze) and the Wave issues listed in `docs/PROJECT_PLAN.md` ("Starter issues"), plus a batched finish for large circles. The app (`kolocred-app` M3) is the next build milestone across the project.
+1. The owner applies the three repos to Stellar Wave with the answers file.
+2. Review and merge contributors' pull requests locally with `--no-ff`; keep `docs/THREAT_MODEL.md` current as issues close.
 
 ## Open questions
 
