@@ -84,7 +84,7 @@ Last reviewed: 2026-12-05, against `main` at the M1 contracts and the M3 app.
 
 **Mitigation:** the record shows behaviour, not identity, and the credit API returns each circle with its members, so a lender can see circles made of fresh accounts that only ever save with each other. Every round costs real fees and locks real money for its duration.
 
-**Open:** nothing in the summary itself separates a circle of strangers from a circle of one person. Recording per-circle size and contribution, so lenders can weight circles ([kolocred-contracts#5](https://github.com/kolocred-labs/kolocred-contracts/issues/5)), and showing a member's distinct co-members in the credit API, are the next steps. Lenders should combine the record with their own checks.
+**Open:** nothing in the summary itself separates a circle of strangers from a circle of one person. Recording per-circle size and contribution, so lenders can weight circles ([kolocred-contracts#5](https://github.com/kolocred-labs/kolocred-contracts/issues/5)), and showing a member's distinct co-members in the credit API ([kolocred-credit-api#9](https://github.com/kolocred-labs/kolocred-credit-api/issues/9)), are the next steps. Lenders should combine the record with their own checks.
 
 ### A circle never fills and the collateral is stuck
 
@@ -142,7 +142,7 @@ Last reviewed: 2026-12-05, against `main` at the M1 contracts and the M3 app.
 
 **Mitigation:** the API relays `record.summary` by simulating the contract and returns the ledger it read at, so a lender can check the same value on any Stellar RPC. Consents carry the member's signature, so the lender keeps proof of permission.
 
-**Open:** the access log is only as honest as the operator. Signed log entries are a credit API Wave issue.
+**Open:** the access log is only as honest as the operator. Signing and chaining every entry, so a member can detect a removed or altered one ([kolocred-credit-api#6](https://github.com/kolocred-labs/kolocred-credit-api/issues/6)).
 
 ### Losing the phone or the key
 
