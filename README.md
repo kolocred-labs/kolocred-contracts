@@ -49,10 +49,11 @@ The full interface (functions, storage, errors, events and the payout rules) is 
 | --- | --- |
 | `factory` | [`CA37VE4V7LTGVBLEI3C4E2VXSVWGHAHOY3F3IJD6TQYP6ATXHOK6HVDG`](https://stellar.expert/explorer/testnet/contract/CA37VE4V7LTGVBLEI3C4E2VXSVWGHAHOY3F3IJD6TQYP6ATXHOK6HVDG) |
 | `record` | [`CAI2VB76BII74XDNHOM7JC6BKRFJ5C24VL7H66F5BGB7NXF7RTL4PNP4`](https://stellar.expert/explorer/testnet/contract/CAI2VB76BII74XDNHOM7JC6BKRFJ5C24VL7H66F5BGB7NXF7RTL4PNP4) |
+| deployer and admin (`kolocred-admin`), every deploy transaction listed on its page | [`GDGKPUX5…U5UX3`](https://stellar.expert/explorer/testnet/account/GDGKPUX5ABWY7DGIIXCASCJQRTXUNYRDPVHDNOZQZOB2NTJIFQ3U5UX3) |
 | `circle` code (wasm hash) | `11c7338273df75547d619a16dd7dad04eb39b145570a244d97ff977f3b82d16e` |
 | test USDC | [`CDHXM2FTQSNWBJVL2J4MX357Z72RVRLZI5JMVQPSYGVH3IAV5KKDP2ZU`](https://stellar.expert/explorer/testnet/contract/CDHXM2FTQSNWBJVL2J4MX357Z72RVRLZI5JMVQPSYGVH3IAV5KKDP2ZU) |
 
-All ids are in [`deployments/testnet.json`](deployments/testnet.json). To deploy your own copy, run `scripts/deploy-testnet.sh`; to play a full five-member circle against it with three-minute rounds (one late payment and one miss covered by collateral), run `scripts/rotation-testnet.sh`.
+Deployed on 2026-12-04. All ids are in [`deployments/testnet.json`](deployments/testnet.json). To deploy your own copy, run `scripts/deploy-testnet.sh`; to play a full five-member circle against it with three-minute rounds (one late payment and one miss covered by collateral), run `scripts/rotation-testnet.sh`.
 
 A run on 2026-12-04 left this circle on testnet: [`CCB7D4SH…II4KB`](https://stellar.expert/explorer/testnet/contract/CCB7D4SH5I7246G3VIZSMXEQ5WNSOFYXLDUWFDRW62DR2W2TSSKII4KB). Afterwards the record showed five rounds on time for three members, four on time and one late for the fifth, and four on time and one missed for the fourth; all five completed the circle.
 
