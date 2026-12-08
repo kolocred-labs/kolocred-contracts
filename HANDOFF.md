@@ -2,7 +2,7 @@
 
 The state of this repo for whoever works on it next, human or agent. Rewrite this file at the end of every working session; do not append a diary. Keep it under one screen.
 
-Last updated: 2026-12-06
+Last updated: 2026-12-08
 
 ## Status
 
@@ -17,6 +17,7 @@ Launch (M4, `docs/standards/11-wave-launch.md` Part B): drips-wave-readiness REA
 - `docs/THREAT_MODEL.md`: assets, actors, trust assumptions, every known attack with its mitigation and open problem.
 - 11 Wave issues (#1-#11), each linked from the threat model where it closes an open problem.
 - SECURITY.md and README link the threat model; README status and deployment table updated; package metadata and `.env.example` for the scripts.
+- README now carries the organization logo and a factual link to the owner's public Stellar Quest education NFT profile.
 
 ## In progress
 

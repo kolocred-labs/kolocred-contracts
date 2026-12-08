@@ -2,6 +2,13 @@
 
 Architecture and product decisions for this repo, newest first. Add an entry whenever a choice is made that the PRD, SPEC or standards do not already settle. Never edit an old entry; if a decision changes, add a new entry that supersedes it.
 
+## 2026-12-08: Public organization branding and education reference
+
+- Status: accepted
+- Context: the organization profile and project READMEs need a visible, factual pointer to the owner's Stellar education evidence for the Wave application.
+- Decision: store the original square SVG at [`kolocred-labs/.github/brand/kolocred-labs-logo.svg`](https://github.com/kolocred-labs/.github/blob/main/brand/kolocred-labs-logo.svg), embed it from the organization profile and project READMEs, and describe the Quest URL as an external education reference without adding credential, endorsement or audit claims.
+- Consequences: the Quest page remains the source of truth for its contents; the organization avatar still has to be selected separately in GitHub settings.
+
 ## 2026-12-04: Circle members' state in one instance entry
 
 - Status: accepted

@@ -2,6 +2,14 @@
 
 Soroban smart contracts for **KoloCred**: rotating savings circles (Ajo, Esusu, chama, tontine) whose contributions become a savings record that lenders can trust.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/kolocred-labs/.github/main/brand/kolocred-labs-logo.svg" alt="KoloCred Labs logo" width="180" />
+</p>
+
+## Owner's Stellar education profile
+
+[Pafekzy's public Stellar Quest education NFT profile](https://quest.stellar.org/profile/1287193992890683463) is included as an external education reference for this Stellar project. Verify any NFT or education details on the linked page; this link does not imply an endorsement, audit, or additional credential.
+
 Members of a circle contribute a fixed USDC amount each round, and one member receives the pot each round in a fixed order. Every contribution, on time, late or missed, is written to an append-only record. With the member's consent, a lender can read that record through [`kolocred-credit-api`](https://github.com/kolocred-labs/kolocred-credit-api) as evidence of reliability.
 
 ## Why this record can be trusted
