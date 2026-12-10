@@ -98,9 +98,7 @@ Last reviewed: 2026-12-05, against `main` at the M1 contracts and the M3 app.
 
 **Attack:** the issuer of the circle's asset freezes the circle's balance or a recipient's account, or claws funds back. `close_round` pays the recipient in the same transaction as it moves the circle forward, so one failed transfer stops the whole circle, and every member's collateral stays locked.
 
-**Mitigation:** on testnet circles save in XLM, which has no issuer. The record never depends on the asset.
-
-**Open:** an asset allowlist in the factory, so circles use only assets whose issuers cannot freeze or claw back, or whose risk is known ([kolocred-contracts#3](https://github.com/kolocred-labs/kolocred-contracts/issues/3)).
+**Mitigation:** the factory enforces an admin-managed asset allowlist (`allow_asset`, `disallow_asset`, `is_asset_allowed`), rejecting unlisted assets in `create_circle` with `AssetNotAllowed`. Disallowing an asset blocks new circles without disrupting running ones. On testnet, `scripts/deploy-testnet.sh` allows native XLM (which has no issuer) and test USDC. The record never depends on the asset.
 
 ### Timing: paying late but being recorded as on time
 
