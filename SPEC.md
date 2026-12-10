@@ -231,12 +231,14 @@ Summary {
 | `log(circle, member, round, outcome: Outcome, amount: i128)` | `circle` | `NotCircle`, `AlreadyLogged` | `logged {member, circle} round, outcome, amount` | M1 |
 | `log_finish(circle, member, defaulted: bool)` | `circle` | `NotCircle`, `AlreadyLogged` | `finished {member, circle} defaulted` | M1 |
 | `summary(member) -> Summary`, `is_circle(circle) -> bool`, `outcome(circle, member, round) -> Option<Outcome>` | view | | | M1 |
+| `extend(member)` | anyone | | | M4 |
 
 Rules:
 
 - `set_factory` can run once; the factory is then fixed. `register_circle` is authorized by `require_auth()` on the stored factory, which only the factory contract itself can satisfy.
 - `log` and `log_finish` require `circle.require_auth()` and a registered circle. Each (circle, member, round) and each (circle, member) finish is accepted once.
 - There is no function that edits or deletes an entry, including for the admin. The admin can only transfer admin and upgrade, behind the time lock.
+- `extend(member)` extends the TTL of `Summary(member)` to `PERSISTENT_EXTEND_TO` when present and bumps the contract instance; it needs no authorization, changes no value, and is a no-op if `member` has no summary.
 
 ### Errors (`RecordError`)
 
