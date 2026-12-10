@@ -340,3 +340,86 @@ fn propose_upgrade_requires_the_admin() {
     assert_auth_failure(result);
     assert_eq!(s.factory.pending_upgrade(), None);
 }
+
+#[test]
+fn a_member_saving_in_two_assets_gets_separate_totals() {
+    let s = setup();
+    let sac_a = s
+        .env
+        .register_stellar_asset_contract_v2(Address::generate(&s.env));
+    let sac_b = s
+        .env
+        .register_stellar_asset_contract_v2(Address::generate(&s.env));
+
+    let shared_member = Address::generate(&s.env);
+    let mut members_a = Vec::new(&s.env);
+    members_a.push_back(shared_member.clone());
+    members_a.push_back(Address::generate(&s.env));
+    members_a.push_back(Address::generate(&s.env));
+
+    let mut members_b = Vec::new(&s.env);
+    members_b.push_back(shared_member.clone());
+    members_b.push_back(Address::generate(&s.env));
+    members_b.push_back(Address::generate(&s.env));
+
+    let rules_a = CircleConfig {
+        organizer: shared_member.clone(),
+        asset: sac_a.address(),
+        contribution: 10_000_000,
+        members: members_a,
+        round_secs: 7 * DAY_SECS,
+        grace_secs: DAY_SECS,
+    };
+    let rules_b = CircleConfig {
+        organizer: shared_member.clone(),
+        asset: sac_b.address(),
+        contribution: 25_000_000,
+        members: members_b,
+        round_secs: 7 * DAY_SECS,
+        grace_secs: DAY_SECS,
+    };
+
+    for m in rules_a.members.iter() {
+        StellarAssetClient::new(&s.env, &sac_a.address()).mint(&m, &100_000_000);
+    }
+    for m in rules_b.members.iter() {
+        StellarAssetClient::new(&s.env, &sac_b.address()).mint(&m, &200_000_000);
+    }
+
+    let circle_a = SavingsCircleClient::new(&s.env, &s.factory.create_circle(&rules_a));
+    let circle_b = SavingsCircleClient::new(&s.env, &s.factory.create_circle(&rules_b));
+
+    s.env.ledger().set_timestamp(1_000);
+    for m in rules_a.members.iter() {
+        circle_a.join(&m);
+    }
+    for m in rules_b.members.iter() {
+        circle_b.join(&m);
+    }
+    circle_a.start();
+    circle_b.start();
+
+    for round in 1..=3u32 {
+        s.env
+            .ledger()
+            .set_timestamp(1_000 + u64::from(round) * rules_a.round_secs - 60);
+        for m in rules_a.members.iter() {
+            circle_a.contribute(&m);
+        }
+        for m in rules_b.members.iter() {
+            circle_b.contribute(&m);
+        }
+        s.env
+            .ledger()
+            .set_timestamp(1_000 + u64::from(round) * rules_a.round_secs + rules_a.grace_secs + 1);
+        circle_a.close_round();
+        circle_b.close_round();
+    }
+
+    assert_eq!(s.record.saved(&shared_member, &sac_a.address()), 30_000_000);
+    assert_eq!(s.record.saved(&shared_member, &sac_b.address()), 75_000_000);
+    let assets = s.record.assets(&shared_member);
+    assert_eq!(assets.len(), 2);
+    assert_eq!(assets.get(0), Some(sac_a.address()));
+    assert_eq!(assets.get(1), Some(sac_b.address()));
+}

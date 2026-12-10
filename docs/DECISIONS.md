@@ -2,6 +2,13 @@
 
 Architecture and product decisions for this repo, newest first. Add an entry whenever a choice is made that the PRD, SPEC or standards do not already settle. Never edit an old entry; if a decision changes, add a new entry that supersedes it.
 
+## 2026-12-10: Keep Summary.saved as a deprecated legacy sum alongside per-asset totals
+
+- Status: accepted
+- Context: `Summary.saved` adds up contributions across every circle regardless of asset, which mixes units once circles use more than one asset (such as XLM and USDC).
+- Decision: keep `Summary.saved` populated for backwards compatibility with existing clients, and add per-asset persistent storage `Saved(member, asset) -> i128` plus a bounded `MemberAssets(member) -> Vec<Address>` (capped at `MAX_MEMBER_ASSETS = 32`), exposed via `saved(member, asset)` and `assets(member)`. Once a member reaches 32 distinct assets, `MemberAssets` stops appending so `log` (and therefore `circle.contribute`) can never revert, while `Saved(member, asset)` continues to record exact totals for any asset.
+- Consequences: existing callers of `record.summary(member)` continue to work without breaking XDR decoding; lenders and `kolocred-credit-api` should read `assets(member)` and `saved(member, asset)` for multi-asset totals.
+
 ## 2026-12-08: Public organization branding and education reference
 
 - Status: accepted

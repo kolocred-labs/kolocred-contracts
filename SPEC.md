@@ -208,13 +208,15 @@ The append-only history lenders rely on.
 | `Logged(Address, Address, u32)` | persistent | `Outcome`, for (circle, member, round) |
 | `Finished(Address, Address)` | persistent | `bool` defaulted, for (circle, member) |
 | `Summary(Address)` | persistent | `Summary` of a member |
+| `Saved(Address, Address)` | persistent | `i128`, total contributed on time or late by `(member, asset)` |
+| `MemberAssets(Address)` | persistent | `Vec<Address>`, distinct assets saved in by `member` (bounded to `MAX_MEMBER_ASSETS = 32`) |
 
 ```text
 Summary {
     on_time: u32,
     late: u32,
     missed: u32,
-    saved: i128,              // total contributed on time or late
+    saved: i128,              // deprecated legacy sum across assets; use saved(member, asset)
     circles_completed: u32,
     circles_defaulted: u32,
 }
@@ -228,9 +230,9 @@ Summary {
 | `factory() -> Option<Address>` | view | | | M0 |
 | `set_factory(factory)` | admin | `FactoryAlreadySet` | `factory_set {factory}` | M1 |
 | `register_circle(circle)` | the factory | `FactoryNotSet`, `CircleExists` | `circle_registered {circle}` | M1 |
-| `log(circle, member, round, outcome: Outcome, amount: i128)` | `circle` | `NotCircle`, `AlreadyLogged` | `logged {member, circle} round, outcome, amount` | M1 |
+| `log(circle, member, round, outcome: Outcome, amount: i128, asset: Address)` | `circle` | `NotCircle`, `AlreadyLogged` | `logged {member, circle} round, outcome, amount` | M1 |
 | `log_finish(circle, member, defaulted: bool)` | `circle` | `NotCircle`, `AlreadyLogged` | `finished {member, circle} defaulted` | M1 |
-| `summary(member) -> Summary`, `is_circle(circle) -> bool`, `outcome(circle, member, round) -> Option<Outcome>` | view | | | M1 |
+| `summary(member) -> Summary`, `saved(member, asset) -> i128`, `assets(member) -> Vec<Address>`, `is_circle(circle) -> bool`, `outcome(circle, member, round) -> Option<Outcome>` | view | | | M1 |
 
 Rules:
 
