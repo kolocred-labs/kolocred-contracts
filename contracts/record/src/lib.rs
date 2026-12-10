@@ -11,8 +11,11 @@ use kolocred_types::{
 };
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, Address,
-    BytesN, ContractExecutable, Env,
+    BytesN, ContractExecutable, Env, Vec,
 };
+
+/// Maximum distinct assets tracked in `MemberAssets(member)`.
+pub const MAX_MEMBER_ASSETS: u32 = 32;
 
 #[contracttype]
 #[derive(Clone)]
@@ -24,6 +27,8 @@ enum DataKey {
     Logged(Address, Address, u32),
     Finished(Address, Address),
     Summary(Address),
+    Saved(Address, Address),
+    MemberAssets(Address),
 }
 
 /// A member's record across every circle.
@@ -224,7 +229,8 @@ impl SavingsRecord {
     }
 
     /// Records how `member`'s contribution for `round` of `circle` ended.
-    /// `amount` is what the member paid; 0 for a missed round.
+    /// `amount` is what the member paid; 0 for a missed round. `asset` is the
+    /// circle's token contract address.
     pub fn log(
         env: Env,
         circle: Address,
@@ -232,6 +238,7 @@ impl SavingsRecord {
         round: u32,
         outcome: Outcome,
         amount: i128,
+        asset: Address,
     ) {
         require_circle(&env, &circle);
         let key = DataKey::Logged(circle.clone(), member.clone(), round);
@@ -248,6 +255,17 @@ impl SavingsRecord {
         }
         if outcome != Outcome::Missed {
             summary.saved = summary.saved.saturating_add(amount);
+            let saved_key = DataKey::Saved(member.clone(), asset.clone());
+            let prev: i128 = get_persistent(&env, &saved_key).unwrap_or(0);
+            set_persistent(&env, &saved_key, &prev.saturating_add(amount));
+
+            let assets_key = DataKey::MemberAssets(member.clone());
+            let mut assets: Vec<Address> =
+                get_persistent(&env, &assets_key).unwrap_or_else(|| Vec::new(&env));
+            if !assets.contains(&asset) && assets.len() < MAX_MEMBER_ASSETS {
+                assets.push_back(asset);
+                set_persistent(&env, &assets_key, &assets);
+            }
         }
         set_persistent(&env, &DataKey::Summary(member.clone()), &summary);
         bump_instance(&env);
@@ -289,6 +307,17 @@ impl SavingsRecord {
     /// `member`'s record across every circle; all zero for a new member.
     pub fn summary(env: Env, member: Address) -> Summary {
         summary_of(&env, &member)
+    }
+
+    /// Total amount `member` has contributed on time or late in `asset`, in
+    /// `asset`'s smallest unit; 0 if none.
+    pub fn saved(env: Env, member: Address, asset: Address) -> i128 {
+        get_persistent(&env, &DataKey::Saved(member, asset)).unwrap_or(0)
+    }
+
+    /// Distinct assets `member` has saved in (bounded to `MAX_MEMBER_ASSETS`).
+    pub fn assets(env: Env, member: Address) -> Vec<Address> {
+        get_persistent(&env, &DataKey::MemberAssets(member)).unwrap_or_else(|| Vec::new(&env))
     }
 
     pub fn is_circle(env: Env, circle: Address) -> bool {

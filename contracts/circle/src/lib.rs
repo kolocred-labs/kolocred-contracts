@@ -368,6 +368,7 @@ impl SavingsCircle {
             &round,
             &outcome,
             &config.contribution,
+            &config.asset,
         );
         Contributed {
             member,
@@ -408,7 +409,14 @@ impl SavingsCircle {
                 m.defaulted = true;
             }
             state.set(member.clone(), m);
-            record.log(&circle, &member, &round, &Outcome::Missed, &0);
+            record.log(
+                &circle,
+                &member,
+                &round,
+                &Outcome::Missed,
+                &0,
+                &config.asset,
+            );
             Missed {
                 member,
                 round,

@@ -125,7 +125,15 @@ pub trait RecordInterface {
     /// Called by the factory in the transaction that deploys `circle`.
     fn register_circle(env: Env, circle: Address);
     /// Called by a circle for each member's contribution or missed round.
-    fn log(env: Env, circle: Address, member: Address, round: u32, outcome: Outcome, amount: i128);
+    fn log(
+        env: Env,
+        circle: Address,
+        member: Address,
+        round: u32,
+        outcome: Outcome,
+        amount: i128,
+        asset: Address,
+    );
     /// Called by a circle for each member when it finishes.
     fn log_finish(env: Env, circle: Address, member: Address, defaulted: bool);
 }

@@ -160,8 +160,9 @@ fn register_circle_refuses_the_admin_or_anyone_but_the_factory() {
 fn log_counts_each_outcome_and_what_was_saved() {
     let (env, _admin, record, circle) = setup();
     let member = Address::generate(&env);
+    let asset = Address::generate(&env);
 
-    record.log(&circle, &member, &1, &Outcome::OnTime, &100);
+    record.log(&circle, &member, &1, &Outcome::OnTime, &100, &asset);
     assert_eq!(env.auths()[0].0, circle);
     assert_eq!(
         env.events().all().filter_by_contract(&record.address),
@@ -174,8 +175,8 @@ fn log_counts_each_outcome_and_what_was_saved() {
         }
         .to_xdr(&env, &record.address)]
     );
-    record.log(&circle, &member, &2, &Outcome::Late, &100);
-    record.log(&circle, &member, &3, &Outcome::Missed, &0);
+    record.log(&circle, &member, &2, &Outcome::Late, &100, &asset);
+    record.log(&circle, &member, &3, &Outcome::Missed, &0, &asset);
 
     assert_eq!(
         record.summary(&member),
@@ -202,10 +203,11 @@ fn a_new_member_has_an_empty_summary() {
 fn log_accepts_each_member_and_round_once() {
     let (env, _admin, record, circle) = setup();
     let member = Address::generate(&env);
-    record.log(&circle, &member, &1, &Outcome::OnTime, &100);
+    let asset = Address::generate(&env);
+    record.log(&circle, &member, &1, &Outcome::OnTime, &100, &asset);
 
     assert_eq!(
-        record.try_log(&circle, &member, &1, &Outcome::Missed, &0),
+        record.try_log(&circle, &member, &1, &Outcome::Missed, &0, &asset),
         Err(Ok(RecordError::AlreadyLogged.into()))
     );
     assert_eq!(record.summary(&member).on_time, 1);
@@ -217,8 +219,9 @@ fn log_refuses_a_circle_the_factory_did_not_register() {
     let (env, _admin, record, _circle) = setup();
     let impostor = Address::generate(&env);
     let member = Address::generate(&env);
+    let asset = Address::generate(&env);
     assert_eq!(
-        record.try_log(&impostor, &member, &1, &Outcome::OnTime, &100),
+        record.try_log(&impostor, &member, &1, &Outcome::OnTime, &100, &asset),
         Err(Ok(RecordError::NotCircle.into()))
     );
     assert_eq!(record.summary(&member), Summary::default());
@@ -228,6 +231,7 @@ fn log_refuses_a_circle_the_factory_did_not_register() {
 fn log_needs_the_circle_itself_to_sign() {
     let (env, admin, record, circle) = setup();
     let member = Address::generate(&env);
+    let asset = Address::generate(&env);
     let result = record
         .mock_auths(&[MockAuth {
             address: &admin,
@@ -240,12 +244,13 @@ fn log_needs_the_circle_itself_to_sign() {
                     1u32,
                     Outcome::OnTime,
                     100i128,
+                    asset.clone(),
                 )
                     .into_val(&env),
                 sub_invokes: &[],
             },
         }])
-        .try_log(&circle, &member, &1, &Outcome::OnTime, &100);
+        .try_log(&circle, &member, &1, &Outcome::OnTime, &100, &asset);
     assert_auth_failure(result);
     assert_eq!(record.summary(&member), Summary::default());
 }
@@ -364,4 +369,52 @@ fn propose_upgrade_requires_the_admin() {
         .try_propose_upgrade(&hash);
     assert_auth_failure(result);
     assert_eq!(record.pending_upgrade(), None);
+}
+
+#[test]
+fn saved_and_assets_track_each_asset_separately() {
+    let (env, _admin, record, circle_a) = setup();
+    let circle_b = Address::generate(&env);
+    record.register_circle(&circle_b);
+
+    let member = Address::generate(&env);
+    let usdc = Address::generate(&env);
+    let xlm = Address::generate(&env);
+    let unused = Address::generate(&env);
+
+    assert_eq!(record.saved(&member, &usdc), 0);
+    assert_eq!(record.assets(&member).len(), 0);
+
+    record.log(&circle_a, &member, &1, &Outcome::OnTime, &100, &usdc);
+    record.log(&circle_a, &member, &2, &Outcome::Late, &100, &usdc);
+    record.log(&circle_b, &member, &1, &Outcome::OnTime, &500, &xlm);
+    record.log(&circle_b, &member, &2, &Outcome::Missed, &0, &unused);
+
+    assert_eq!(record.saved(&member, &usdc), 200);
+    assert_eq!(record.saved(&member, &xlm), 500);
+    assert_eq!(record.saved(&member, &unused), 0);
+    assert_eq!(record.summary(&member).saved, 700);
+
+    let assets = record.assets(&member);
+    assert_eq!(assets.len(), 2);
+    assert_eq!(assets.get(0), Some(usdc));
+    assert_eq!(assets.get(1), Some(xlm));
+}
+
+#[test]
+fn member_assets_list_is_bounded_at_max_member_assets() {
+    let (env, _admin, record, circle) = setup();
+    let member = Address::generate(&env);
+    let mut extra_asset = None;
+
+    for i in 1..=(MAX_MEMBER_ASSETS + 2) {
+        let asset = Address::generate(&env);
+        record.log(&circle, &member, &i, &Outcome::OnTime, &10, &asset);
+        if i == MAX_MEMBER_ASSETS + 2 {
+            extra_asset = Some(asset);
+        }
+    }
+
+    assert_eq!(record.assets(&member).len(), MAX_MEMBER_ASSETS);
+    assert_eq!(record.saved(&member, &extra_asset.unwrap()), 10);
 }
