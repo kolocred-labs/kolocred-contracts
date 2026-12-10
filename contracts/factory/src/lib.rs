@@ -22,6 +22,7 @@ enum DataKey {
     Record,
     CircleCount,
     PendingUpgrade,
+    PendingCircleWasm,
 }
 
 /// Errors of the factory contract. Codes are fixed: append, never renumber.
@@ -64,7 +65,22 @@ pub struct CircleCreated {
 
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CircleWasmProposed {
+    #[topic]
+    pub circle_wasm: BytesN<32>,
+    pub executable_at_ledger: u32,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CircleWasmSet {
+    #[topic]
+    pub circle_wasm: BytesN<32>,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CircleWasmCancelled {
     #[topic]
     pub circle_wasm: BytesN<32>,
 }
@@ -120,6 +136,13 @@ fn admin(env: &Env) -> Address {
 
 fn pending(env: &Env) -> PendingUpgrade {
     match env.storage().instance().get(&DataKey::PendingUpgrade) {
+        Some(pending) => pending,
+        None => panic_with_error!(env, FactoryError::UpgradeNotProposed),
+    }
+}
+
+fn pending_circle_wasm(env: &Env) -> PendingUpgrade {
+    match env.storage().instance().get(&DataKey::PendingCircleWasm) {
         Some(pending) => pending,
         None => panic_with_error!(env, FactoryError::UpgradeNotProposed),
     }
@@ -181,15 +204,63 @@ impl CircleFactory {
         circle
     }
 
-    /// Installs a new circle wasm for circles created from now on. Circles
-    /// already created keep their code.
-    pub fn set_circle_wasm(env: Env, circle_wasm: BytesN<32>) {
+    /// Proposes a new circle wasm to take effect after `UPGRADE_DELAY_LEDGERS`.
+    /// A new proposal replaces a pending one and restarts the delay.
+    pub fn propose_circle_wasm(env: Env, circle_wasm: BytesN<32>) {
         admin(&env).require_auth();
+        let executable_at_ledger = env
+            .ledger()
+            .sequence()
+            .saturating_add(UPGRADE_DELAY_LEDGERS);
+        env.storage().instance().set(
+            &DataKey::PendingCircleWasm,
+            &PendingUpgrade {
+                wasm_hash: circle_wasm.clone(),
+                executable_at_ledger,
+            },
+        );
+        bump_instance(&env);
+        CircleWasmProposed {
+            circle_wasm,
+            executable_at_ledger,
+        }
+        .publish(&env);
+    }
+
+    /// Activates the pending circle wasm once its delay has passed. Circles
+    /// already created keep their code; only new circles use the new hash.
+    pub fn execute_circle_wasm(env: Env) {
+        admin(&env).require_auth();
+        let pending = pending_circle_wasm(&env);
+        if env.ledger().sequence() < pending.executable_at_ledger {
+            panic_with_error!(&env, FactoryError::UpgradeDelayNotElapsed);
+        }
+        env.storage().instance().remove(&DataKey::PendingCircleWasm);
         env.storage()
             .instance()
-            .set(&DataKey::CircleWasm, &circle_wasm);
+            .set(&DataKey::CircleWasm, &pending.wasm_hash);
         bump_instance(&env);
-        CircleWasmSet { circle_wasm }.publish(&env);
+        CircleWasmSet {
+            circle_wasm: pending.wasm_hash,
+        }
+        .publish(&env);
+    }
+
+    /// Withdraws the pending circle wasm proposal.
+    pub fn cancel_circle_wasm(env: Env) {
+        admin(&env).require_auth();
+        let pending = pending_circle_wasm(&env);
+        env.storage().instance().remove(&DataKey::PendingCircleWasm);
+        bump_instance(&env);
+        CircleWasmCancelled {
+            circle_wasm: pending.wasm_hash,
+        }
+        .publish(&env);
+    }
+
+    /// Returns the pending circle wasm proposal, if any.
+    pub fn pending_circle_wasm(env: Env) -> Option<PendingUpgrade> {
+        env.storage().instance().get(&DataKey::PendingCircleWasm)
     }
 
     pub fn admin(env: Env) -> Address {
