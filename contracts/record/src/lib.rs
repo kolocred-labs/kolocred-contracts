@@ -291,6 +291,19 @@ impl SavingsRecord {
         summary_of(&env, &member)
     }
 
+    /// Extends the TTL of `member`'s record summary to `PERSISTENT_EXTEND_TO`.
+    /// Callable by anyone without authorization; changes no value and is a
+    /// no-op if `member` has no summary stored.
+    pub fn extend(env: Env, member: Address) {
+        let key = DataKey::Summary(member);
+        if env.storage().persistent().has(&key) {
+            env.storage()
+                .persistent()
+                .extend_ttl(&key, PERSISTENT_EXTEND_TO, PERSISTENT_EXTEND_TO);
+        }
+        bump_instance(&env);
+    }
+
     pub fn is_circle(env: Env, circle: Address) -> bool {
         get_persistent::<bool>(&env, &DataKey::Circle(circle)).is_some()
     }
