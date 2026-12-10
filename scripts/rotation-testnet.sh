@@ -92,7 +92,7 @@ for name in "${NAMES[@]}"; do
 done
 
 members_json="$(printf '"%s",' "${ADDRESSES[@]}")"
-config="{\"organizer\":\"${ADDRESSES[0]}\",\"asset\":\"$USDC\",\"contribution\":\"$CONTRIBUTION\",\"members\":[${members_json%,}],\"round_secs\":$ROUND_SECS,\"grace_secs\":$GRACE_SECS}"
+config="{\"organizer\":\"${ADDRESSES[0]}\",\"asset\":\"$USDC\",\"contribution\":\"$CONTRIBUTION\",\"collateral_rounds\":1,\"members\":[${members_json%,}],\"round_secs\":$ROUND_SECS,\"grace_secs\":$GRACE_SECS}"
 
 log "creating the circle"
 CIRCLE="$(invoke "${NAMES[0]}" "$FACTORY" create_circle --config "$config" | tr -d '"')"

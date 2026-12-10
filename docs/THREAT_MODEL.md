@@ -70,7 +70,7 @@ Last reviewed: 2026-12-05, against `main` at the M1 contracts and the M3 app.
 - Anything beyond the collateral becomes the member's debt, and the member is marked `defaulted`. If their own payout is still to come, the debt is withheld from it and handed to the members who were short.
 - The record logs every missed round and, at the end, the circle as defaulted (`circles_defaulted`). That is the deterrent: the member's record now shows it to every lender they ask.
 
-**Open:** one contribution of collateral covers one missed round. A member who receives the pot in round 1 and then misses several rounds leaves later recipients short, and only the record punishes it. Options are a larger collateral chosen by the organizer ([kolocred-contracts#4](https://github.com/kolocred-labs/kolocred-contracts/issues/4)), and putting members with a weaker record later in the payout order, which the organizer can already do.
+**Mitigation (configurable collateral):** organizers can set `collateral_rounds` between `1` and `members.len() - 1` so each member posts `contribution * collateral_rounds` up front; missed rounds draw from that collateral before any debt is recorded, and unused collateral is returned on `withdraw`. Organizers can also place members with weaker records later in the payout order.
 
 ### The organizer arranges the payout order to their own benefit
 

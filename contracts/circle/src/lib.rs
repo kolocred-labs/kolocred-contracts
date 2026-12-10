@@ -258,7 +258,7 @@ impl SavingsCircle {
         bump_instance(&env);
     }
 
-    /// Joins the circle, paying one contribution as collateral.
+    /// Joins the circle, paying `contribution * collateral_rounds` as collateral.
     pub fn join(env: Env, member: Address) {
         member.require_auth();
         let config = config(&env);
@@ -272,15 +272,19 @@ impl SavingsCircle {
         if state.contains_key(member.clone()) {
             panic_with_error!(&env, CircleError::AlreadyJoined);
         }
+        let collateral = config
+            .contribution
+            .checked_mul(i128::from(config.collateral_rounds))
+            .expect("validated by constructor");
         token::TokenClient::new(&env, &config.asset).transfer(
             &member,
             env.current_contract_address(),
-            &config.contribution,
+            &collateral,
         );
         state.set(
             member.clone(),
             MemberState {
-                collateral: config.contribution,
+                collateral,
                 ..MemberState::default()
             },
         );
@@ -288,11 +292,7 @@ impl SavingsCircle {
         let joined: u32 = get(&env, &DataKey::JoinedCount);
         set(&env, &DataKey::JoinedCount, &(joined + 1));
         bump_instance(&env);
-        Joined {
-            member,
-            collateral: config.contribution,
-        }
-        .publish(&env);
+        Joined { member, collateral }.publish(&env);
     }
 
     /// Starts round 1. Only the organizer, once every member has joined.

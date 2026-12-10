@@ -56,6 +56,7 @@ impl Setup {
             organizer: organizer.clone(),
             asset: sac.address(),
             contribution: C,
+            collateral_rounds: 1,
             members: list,
             round_secs: ROUND,
             grace_secs: GRACE,
@@ -142,6 +143,7 @@ fn config(env: &Env, members: u32) -> CircleConfig {
         organizer: Address::generate(env),
         asset: Address::generate(env),
         contribution: 50_000_000,
+        collateral_rounds: 1,
         members: list,
         round_secs: 7 * DAY_SECS,
         grace_secs: 2 * DAY_SECS,
@@ -576,4 +578,146 @@ fn withdraw_waits_for_the_end_and_pays_once() {
         s.circle.try_withdraw(&Address::generate(&s.env)),
         Err(Ok(CircleError::NothingToWithdraw.into()))
     );
+}
+
+fn started_with_collateral(n: u32, collateral_rounds: u32) -> Setup {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(START);
+
+    let issuer = Address::generate(&env);
+    let sac = env.register_stellar_asset_contract_v2(issuer);
+    let token = TokenClient::new(&env, &sac.address());
+    let minter = StellarAssetClient::new(&env, &sac.address());
+
+    let mut list = Vec::new(&env);
+    let mut members = std::vec::Vec::new();
+    for _ in 0..n {
+        let member = Address::generate(&env);
+        minter.mint(&member, &FUNDS);
+        list.push_back(member.clone());
+        members.push(member);
+    }
+    let organizer = members[0].clone();
+
+    let record_id = env.register(SavingsRecord, (Address::generate(&env),));
+    let record = SavingsRecordClient::new(&env, &record_id);
+    record.set_factory(&Address::generate(&env));
+
+    let config = CircleConfig {
+        organizer: organizer.clone(),
+        asset: sac.address(),
+        contribution: C,
+        collateral_rounds,
+        members: list,
+        round_secs: ROUND,
+        grace_secs: GRACE,
+    };
+    let circle_id = env.register(SavingsCircle, (config, record_id));
+    record.register_circle(&circle_id);
+    let circle = SavingsCircleClient::new(&env, &circle_id);
+
+    for member in &members {
+        circle.join(member);
+    }
+    circle.start();
+
+    Setup {
+        env,
+        circle,
+        record,
+        token,
+        organizer,
+        members,
+    }
+}
+
+#[test]
+fn collateral_rounds_3_covers_three_missed_rounds_and_conserves_money() {
+    let s = started_with_collateral(5, 3);
+    assert_eq!(s.token.balance(&s.circle.address), 5 * 3 * C);
+
+    // Round 1: everyone pays on time; member 0 receives the full pot (5 * C).
+    s.on_time(1);
+    for m in &s.members {
+        s.circle.contribute(m);
+    }
+    s.after_close(1);
+    s.circle.close_round();
+
+    // Rounds 2, 3, 4: member 0 misses all three; collateral (3 * C) covers each
+    // round so recipients 1, 2, and 3 still receive full pots (5 * C).
+    for r in 2..=4u32 {
+        s.on_time(r);
+        for m in &s.members[1..] {
+            s.circle.contribute(m);
+        }
+        let recipient = &s.members[(r - 1) as usize];
+        let before = s.token.balance(recipient);
+        s.after_close(r);
+        s.circle.close_round();
+        assert_eq!(s.token.balance(recipient) - before, 5 * C);
+    }
+
+    // Round 5: everyone pays on time.
+    s.on_time(5);
+    for m in &s.members {
+        s.circle.contribute(m);
+    }
+    s.after_close(5);
+    s.circle.close_round();
+
+    assert_eq!(s.circle.status(), Status::Finished);
+    // Member 0 used all 3 rounds of collateral, incurred no debt, and has nothing left to withdraw.
+    let m0 = s.circle.member(&s.members[0]).unwrap();
+    assert!(!m0.defaulted);
+    assert_eq!(m0.debt, 0);
+    assert_eq!(m0.claimable, 0);
+    assert_eq!(s.record.summary(&s.members[0]).circles_completed, 1);
+    assert_eq!(s.record.summary(&s.members[0]).circles_defaulted, 0);
+
+    // Every other member withdraws their full 3 * C collateral; circle balance ends at zero.
+    for m in &s.members[1..] {
+        let before = s.token.balance(m);
+        s.circle.withdraw(m);
+        assert_eq!(s.token.balance(m) - before, 3 * C);
+        assert_eq!(s.token.balance(m), FUNDS);
+    }
+    assert_eq!(s.token.balance(&s.circle.address), 0);
+}
+
+#[test]
+fn collateral_rounds_returns_unused_collateral_on_withdraw() {
+    let s = started_with_collateral(4, 2);
+
+    // Member 1 misses round 1 only; pays rounds 2..=4.
+    for r in 1..=4u32 {
+        s.on_time(r);
+        for (i, m) in s.members.iter().enumerate() {
+            if r == 1 && i == 1 {
+                continue;
+            }
+            s.circle.contribute(m);
+        }
+        s.after_close(r);
+        s.circle.close_round();
+    }
+
+    // Member 1 posted 2 * C, used 1 * C for round 1, and withdraws the remaining 1 * C.
+    let before = s.token.balance(&s.members[1]);
+    s.circle.withdraw(&s.members[1]);
+    assert_eq!(s.token.balance(&s.members[1]) - before, C);
+
+    for (i, m) in s.members.iter().enumerate() {
+        if i != 1 {
+            s.circle.withdraw(m);
+        }
+    }
+    assert_eq!(s.token.balance(&s.circle.address), 0);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #1)")]
+fn constructor_refuses_collateral_rounds_equal_to_members() {
+    let _ = started_with_collateral(4, 4);
 }

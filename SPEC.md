@@ -51,14 +51,15 @@ The savings record is the product, so it has to be trustworthy even if an operat
 CircleConfig {
     organizer: Address,
     asset: Address,          // Stellar Asset Contract of the token (USDC)
-    contribution: i128,      // paid by each member each round; also the collateral
+    contribution: i128,      // paid by each member each round
+    collateral_rounds: u32,  // rounds of contribution posted as collateral (1..=members.len() - 1)
     members: Vec<Address>,   // payout order: members[r - 1] receives round r
     round_secs: u64,
     grace_secs: u64,         // late window after each due time; must be < round_secs
 }
 ```
 
-`ConfigIssue` is `TooFewMembers`, `TooManyMembers`, `DuplicateMember`, `InvalidAmount` (contribution ≤ 0, or `contribution * members` overflows `i128`) or `InvalidSchedule` (`round_secs` outside the limits, or `grace_secs >= round_secs`).
+`ConfigIssue` is `TooFewMembers`, `TooManyMembers`, `DuplicateMember`, `InvalidAmount` (contribution ≤ 0, `collateral_rounds < 1`, `collateral_rounds >= members.len()`, `contribution * members` overflows `i128`, or `contribution * collateral_rounds` overflows `i128`) or `InvalidSchedule` (`round_secs` outside the limits, or `grace_secs >= round_secs`).
 
 ## Functions `factory` and `record` share
 
@@ -110,7 +111,7 @@ An upgrade becomes executable `UPGRADE_DELAY_LEDGERS` after it is proposed, so a
 
 ## `circle` contract: one savings circle
 
-Created only by the factory. Members join by paying collateral equal to one contribution; once everyone has joined, the organizer starts it, and each round one member receives the pot.
+Created only by the factory. Members join by paying collateral equal to `contribution * collateral_rounds` (1 to `members.len() - 1` contributions); once everyone has joined, the organizer starts it, and each round one member receives the pot.
 
 ### Schedule
 
@@ -165,7 +166,7 @@ Keeping every member's state in one instance entry means `close_round` reads and
 
 Rules:
 
-- `join` transfers `contribution` from the member as collateral. `start` needs every member joined.
+- `join` transfers `contribution * collateral_rounds` (checked arithmetic) from the member as collateral. `start` needs every member joined.
 - `contribute` transfers `contribution` into the pot and logs `OnTime` or `Late` to the record for (member, round).
 - `close_round` for the open round `r`, after `closes_at(r)`:
   1. For each member who did not pay: log `Missed`; take up to `contribution` from their collateral into the pot; any part not covered is added to their `Debt`.

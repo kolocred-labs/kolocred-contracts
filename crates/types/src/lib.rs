@@ -47,8 +47,10 @@ pub struct CircleConfig {
     pub organizer: Address,
     /// Stellar Asset Contract of the token members save in (USDC).
     pub asset: Address,
-    /// Paid by each member each round; also the collateral each member posts.
+    /// Paid by each member each round.
     pub contribution: i128,
+    /// Rounds of contribution each member posts as collateral (`1..members.len()`).
+    pub collateral_rounds: u32,
     /// Payout order: `members[r - 1]` receives the pot of round `r`.
     pub members: Vec<Address>,
     pub round_secs: u64,
@@ -96,8 +98,17 @@ pub fn validate_config(config: &CircleConfig) -> Result<(), ConfigIssue> {
             }
         }
     }
-    // The full pot of a round must fit in an i128.
-    if config.contribution <= 0 || config.contribution.checked_mul(i128::from(count)).is_none() {
+    // Collateral must cover at least 1 round and fewer than all rounds, and
+    // both the full pot and per-member collateral must fit in an i128.
+    if config.contribution <= 0
+        || config.collateral_rounds < 1
+        || config.collateral_rounds >= count
+        || config.contribution.checked_mul(i128::from(count)).is_none()
+        || config
+            .contribution
+            .checked_mul(i128::from(config.collateral_rounds))
+            .is_none()
+    {
         return Err(ConfigIssue::InvalidAmount);
     }
     if config.round_secs < MIN_ROUND_SECS
@@ -144,6 +155,7 @@ mod test {
             organizer: Address::generate(env),
             asset: Address::generate(env),
             contribution: 10_000_000,
+            collateral_rounds: 1,
             members: list,
             round_secs: 7 * DAY_SECS,
             grace_secs: DAY_SECS,
@@ -204,6 +216,18 @@ mod test {
         c.grace_secs = 7 * DAY_SECS;
         assert_eq!(validate_config(&c), Err(ConfigIssue::InvalidSchedule));
         c.grace_secs = 7 * DAY_SECS - 1;
+        assert_eq!(validate_config(&c), Ok(()));
+    }
+
+    #[test]
+    fn validates_collateral_rounds_bounds() {
+        let env = Env::default();
+        let mut c = config(&env, 5);
+        c.collateral_rounds = 0;
+        assert_eq!(validate_config(&c), Err(ConfigIssue::InvalidAmount));
+        c.collateral_rounds = 5;
+        assert_eq!(validate_config(&c), Err(ConfigIssue::InvalidAmount));
+        c.collateral_rounds = 4;
         assert_eq!(validate_config(&c), Ok(()));
     }
 }
