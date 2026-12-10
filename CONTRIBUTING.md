@@ -17,3 +17,11 @@ python3 scripts/check-wasm-sizes.py
 6. Open a pull request with `Closes #<issue>`, what changed, and how you tested it.
 
 Maintainers aim to review within 24 hours during Drips Wave weeks. Read [`docs/standards/05-waves-and-issues.md`](docs/standards/05-waves-and-issues.md) for how issues and complexity points work here.
+
+## Property tests
+
+`contracts/circle/src/test_props.rs` runs `proptest` scenarios (3 to 8 members, random on-time / late / missed choices per round) capped at 32 cases by default so CI stays fast. To run more cases locally:
+
+```bash
+PROPTEST_CASES=256 cargo test -p kolocred-circle test_props
+```
