@@ -1,0 +1,15 @@
+{
+  "_comment": "Per-transaction Soroban resource ceilings for close_round on a 20-member circle (MAX_MEMBERS) with 10 on-time, 5 late, and 5 missed payments. Checked by contracts/circle/src/test_budget.rs in CI. Limits include ~25-45% headroom above measured baseline figures; see docs/ARCHITECTURE.md for measured values vs. Soroban network limits.",
+  "mid_round": {
+    "cpu_insns": 4500000,
+    "mem_bytes": 2000000,
+    "read_entries": 25,
+    "write_entries": 20
+  },
+  "final_round": {
+    "cpu_insns": 46000000,
+    "mem_bytes": 15000000,
+    "read_entries": 65,
+    "write_entries": 55
+  }
+}
