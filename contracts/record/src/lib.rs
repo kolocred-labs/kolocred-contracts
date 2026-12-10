@@ -11,8 +11,11 @@ use kolocred_types::{
 };
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, Address,
-    BytesN, ContractExecutable, Env,
+    BytesN, ContractExecutable, Env, Vec,
 };
+
+/// Number of circle addresses stored per persistent page in `MemberCirclePage`.
+pub const CIRCLE_PAGE_SIZE: u32 = 20;
 
 #[contracttype]
 #[derive(Clone)]
@@ -24,6 +27,9 @@ enum DataKey {
     Logged(Address, Address, u32),
     Finished(Address, Address),
     Summary(Address),
+    CircleEntry(Address, Address),
+    MemberCircleCount(Address),
+    MemberCirclePage(Address, u32),
 }
 
 /// A member's record across every circle.
@@ -37,6 +43,21 @@ pub struct Summary {
     pub saved: i128,
     pub circles_completed: u32,
     pub circles_defaulted: u32,
+}
+
+/// Metadata for one finished circle a member participated in.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CircleEntry {
+    pub circle: Address,
+    /// Total members in the circle.
+    pub members: u32,
+    /// Per-round contribution in the asset's smallest unit.
+    pub contribution: i128,
+    /// Stellar Asset Contract address of the circle's asset.
+    pub asset: Address,
+    /// True if the member ever had debt in this circle.
+    pub defaulted: bool,
 }
 
 /// Errors of the record contract. Codes are fixed: append, never renumber.
@@ -261,14 +282,46 @@ impl SavingsRecord {
         .publish(&env);
     }
 
-    /// Records that `member` completed `circle`, or defaulted in it.
-    pub fn log_finish(env: Env, circle: Address, member: Address, defaulted: bool) {
+    /// Records that `member` completed `circle`, or defaulted in it, together
+    /// with the circle's size, contribution, and asset.
+    pub fn log_finish(
+        env: Env,
+        circle: Address,
+        member: Address,
+        members: u32,
+        contribution: i128,
+        asset: Address,
+        defaulted: bool,
+    ) {
         require_circle(&env, &circle);
         let key = DataKey::Finished(circle.clone(), member.clone());
         if env.storage().persistent().has(&key) {
             panic_with_error!(&env, RecordError::AlreadyLogged);
         }
         set_persistent(&env, &key, &defaulted);
+
+        let entry = CircleEntry {
+            circle: circle.clone(),
+            members,
+            contribution,
+            asset,
+            defaulted,
+        };
+        set_persistent(
+            &env,
+            &DataKey::CircleEntry(circle.clone(), member.clone()),
+            &entry,
+        );
+
+        let count_key = DataKey::MemberCircleCount(member.clone());
+        let count: u32 = get_persistent(&env, &count_key).unwrap_or(0);
+        let page_idx = count / CIRCLE_PAGE_SIZE;
+        let page_key = DataKey::MemberCirclePage(member.clone(), page_idx);
+        let mut page: Vec<Address> =
+            get_persistent(&env, &page_key).unwrap_or_else(|| Vec::new(&env));
+        page.push_back(circle.clone());
+        set_persistent(&env, &page_key, &page);
+        set_persistent(&env, &count_key, &count.saturating_add(1));
 
         let mut summary = summary_of(&env, &member);
         if defaulted {
@@ -289,6 +342,47 @@ impl SavingsRecord {
     /// `member`'s record across every circle; all zero for a new member.
     pub fn summary(env: Env, member: Address) -> Summary {
         summary_of(&env, &member)
+    }
+
+    /// Returns up to `limit` (clamped to `CIRCLE_PAGE_SIZE`) finished circle
+    /// addresses for `member` starting at zero-based index `start`. Aligned
+    /// page reads (`start % CIRCLE_PAGE_SIZE == 0`) perform one persistent read.
+    pub fn circles(env: Env, member: Address, start: u32, limit: u32) -> Vec<Address> {
+        let mut out = Vec::new(&env);
+        let capped = limit.min(CIRCLE_PAGE_SIZE);
+        if capped == 0 {
+            return out;
+        }
+        let page_idx = start / CIRCLE_PAGE_SIZE;
+        let offset = start % CIRCLE_PAGE_SIZE;
+        if let Some(page) = get_persistent::<Vec<Address>>(
+            &env,
+            &DataKey::MemberCirclePage(member.clone(), page_idx),
+        ) {
+            let mut i = offset;
+            while i < page.len() && out.len() < capped {
+                out.push_back(page.get_unchecked(i));
+                i += 1;
+            }
+            if out.len() < capped && page.len() == CIRCLE_PAGE_SIZE {
+                if let Some(next_page) = get_persistent::<Vec<Address>>(
+                    &env,
+                    &DataKey::MemberCirclePage(member, page_idx + 1),
+                ) {
+                    let mut j = 0u32;
+                    while j < next_page.len() && out.len() < capped {
+                        out.push_back(next_page.get_unchecked(j));
+                        j += 1;
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Returns the recorded `CircleEntry` for `(circle, member)` once finished.
+    pub fn circle_entry(env: Env, circle: Address, member: Address) -> Option<CircleEntry> {
+        get_persistent(&env, &DataKey::CircleEntry(circle, member))
     }
 
     pub fn is_circle(env: Env, circle: Address) -> bool {

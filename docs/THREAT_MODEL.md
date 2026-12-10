@@ -84,7 +84,7 @@ Last reviewed: 2026-12-05, against `main` at the M1 contracts and the M3 app.
 
 **Mitigation:** the record shows behaviour, not identity, and the credit API returns each circle with its members, so a lender can see circles made of fresh accounts that only ever save with each other. Every round costs real fees and locks real money for its duration.
 
-**Open:** nothing in the summary itself separates a circle of strangers from a circle of one person. Recording per-circle size and contribution, so lenders can weight circles ([kolocred-contracts#5](https://github.com/kolocred-labs/kolocred-contracts/issues/5)), and showing a member's distinct co-members in the credit API ([kolocred-credit-api#9](https://github.com/kolocred-labs/kolocred-credit-api/issues/9)), are the next steps. Lenders should combine the record with their own checks.
+**Mitigation (per-circle entries):** `record` now stores a `CircleEntry` (member count, contribution, asset, and defaulted flag) for every finished circle a member participates in, readable via paged `circles(member, start, limit)` and `circle_entry(circle, member)` so lenders can weight circles by size and stake. Showing distinct co-members in the credit API ([kolocred-credit-api#9](https://github.com/kolocred-labs/kolocred-credit-api/issues/9)) remains open; lenders should combine the record with their own checks.
 
 ### A circle never fills and the collateral is stuck
 

@@ -222,6 +222,14 @@ fn a_circle_created_by_the_factory_writes_the_record_end_to_end() {
         let summary = s.record.summary(&member);
         assert_eq!((summary.on_time, summary.circles_completed), (3, 1));
         assert_eq!(token.balance(&member), 100_000_000);
+        let circles = s.record.circles(&member, &0, &10);
+        assert_eq!(circles.len(), 1);
+        assert_eq!(circles.get(0), Some(circle.address.clone()));
+        let entry = s.record.circle_entry(&circle.address, &member).unwrap();
+        assert_eq!(entry.members, 3);
+        assert_eq!(entry.contribution, rules.contribution);
+        assert_eq!(entry.asset, sac.address());
+        assert!(!entry.defaulted);
     }
     assert_eq!(
         s.record

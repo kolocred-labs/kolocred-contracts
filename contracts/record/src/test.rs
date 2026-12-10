@@ -256,8 +256,10 @@ fn log_finish_counts_completed_and_defaulted_circles_once() {
     let other_circle = Address::generate(&env);
     record.register_circle(&other_circle);
     let member = Address::generate(&env);
+    let usdc = Address::generate(&env);
+    let xlm = Address::generate(&env);
 
-    record.log_finish(&circle, &member, &false);
+    record.log_finish(&circle, &member, &5, &50_000_000, &usdc, &false);
     assert_eq!(
         env.events().all().filter_by_contract(&record.address),
         std::vec![Finished {
@@ -267,19 +269,99 @@ fn log_finish_counts_completed_and_defaulted_circles_once() {
         }
         .to_xdr(&env, &record.address)]
     );
-    record.log_finish(&other_circle, &member, &true);
+    record.log_finish(&other_circle, &member, &3, &10_000_000, &xlm, &true);
 
     let summary = record.summary(&member);
     assert_eq!(summary.circles_completed, 1);
     assert_eq!(summary.circles_defaulted, 1);
     assert_eq!(
-        record.try_log_finish(&circle, &member, &true),
+        record.circle_entry(&circle, &member),
+        Some(CircleEntry {
+            circle: circle.clone(),
+            members: 5,
+            contribution: 50_000_000,
+            asset: usdc.clone(),
+            defaulted: false,
+        })
+    );
+    assert_eq!(
+        record.circle_entry(&other_circle, &member),
+        Some(CircleEntry {
+            circle: other_circle.clone(),
+            members: 3,
+            contribution: 10_000_000,
+            asset: xlm.clone(),
+            defaulted: true,
+        })
+    );
+    let list = record.circles(&member, &0, &10);
+    assert_eq!(list.len(), 2);
+    assert_eq!(list.get(0), Some(circle.clone()));
+    assert_eq!(list.get(1), Some(other_circle));
+    assert_eq!(
+        record.try_log_finish(&circle, &member, &5, &50_000_000, &usdc, &true),
         Err(Ok(RecordError::AlreadyLogged.into()))
     );
     assert_eq!(
-        record.try_log_finish(&Address::generate(&env), &member, &false),
+        record.try_log_finish(
+            &Address::generate(&env),
+            &member,
+            &5,
+            &50_000_000,
+            &usdc,
+            &false
+        ),
         Err(Ok(RecordError::NotCircle.into()))
     );
+}
+
+#[test]
+fn circles_pages_correctly_across_multiple_pages() {
+    let (env, _admin, record, _first) = setup();
+    let member = Address::generate(&env);
+    let asset = Address::generate(&env);
+    let mut all_circles = std::vec::Vec::new();
+
+    for i in 0..25u32 {
+        let c = Address::generate(&env);
+        record.register_circle(&c);
+        record.log_finish(
+            &c,
+            &member,
+            &(3 + (i % 5)),
+            &((i64::from(i) + 1) as i128 * 100),
+            &asset,
+            &(i % 4 == 0),
+        );
+        all_circles.push(c);
+    }
+
+    let page0 = record.circles(&member, &0, &CIRCLE_PAGE_SIZE);
+    assert_eq!(page0.len(), CIRCLE_PAGE_SIZE);
+    assert_eq!(page0.get(0), Some(all_circles[0].clone()));
+    assert_eq!(page0.get(19), Some(all_circles[19].clone()));
+
+    let page1 = record.circles(&member, &CIRCLE_PAGE_SIZE, &CIRCLE_PAGE_SIZE);
+    assert_eq!(page1.len(), 5);
+    assert_eq!(page1.get(0), Some(all_circles[20].clone()));
+    assert_eq!(page1.get(4), Some(all_circles[24].clone()));
+
+    // Cross-page slice
+    let cross = record.circles(&member, &18, &5);
+    assert_eq!(cross.len(), 5);
+    assert_eq!(cross.get(0), Some(all_circles[18].clone()));
+    assert_eq!(cross.get(4), Some(all_circles[22].clone()));
+
+    // Out of bounds and zero limit
+    assert_eq!(record.circles(&member, &25, &10).len(), 0);
+    assert_eq!(record.circles(&member, &0, &0).len(), 0);
+
+    // Entry fields preserved
+    let last = record.circle_entry(&all_circles[24], &member).unwrap();
+    assert_eq!(last.members, 7);
+    assert_eq!(last.contribution, 2500);
+    assert_eq!(last.asset, asset);
+    assert!(last.defaulted);
 }
 
 #[test]
