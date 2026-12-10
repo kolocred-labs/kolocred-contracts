@@ -208,6 +208,9 @@ The append-only history lenders rely on.
 | `Logged(Address, Address, u32)` | persistent | `Outcome`, for (circle, member, round) |
 | `Finished(Address, Address)` | persistent | `bool` defaulted, for (circle, member) |
 | `Summary(Address)` | persistent | `Summary` of a member |
+| `CircleEntry(Address, Address)` | persistent | `CircleEntry` for `(circle, member)` |
+| `MemberCircleCount(Address)` | persistent | `u32`, number of finished circles logged for `member` |
+| `MemberCirclePage(Address, u32)` | persistent | `Vec<Address>`, fixed-size page (`CIRCLE_PAGE_SIZE = 20`) of finished circles for `(member, page)` |
 
 ```text
 Summary {
@@ -220,6 +223,16 @@ Summary {
 }
 ```
 
+```text
+CircleEntry {
+    circle: Address,
+    members: u32,             // size of the circle
+    contribution: i128,       // per-round contribution in the asset's smallest unit
+    asset: Address,           // Stellar Asset Contract of the circle's asset
+    defaulted: bool,          // true if the member ever had debt in this circle
+}
+```
+
 ### Functions
 
 | Function | Auth | Errors | Event | M |
@@ -229,8 +242,8 @@ Summary {
 | `set_factory(factory)` | admin | `FactoryAlreadySet` | `factory_set {factory}` | M1 |
 | `register_circle(circle)` | the factory | `FactoryNotSet`, `CircleExists` | `circle_registered {circle}` | M1 |
 | `log(circle, member, round, outcome: Outcome, amount: i128)` | `circle` | `NotCircle`, `AlreadyLogged` | `logged {member, circle} round, outcome, amount` | M1 |
-| `log_finish(circle, member, defaulted: bool)` | `circle` | `NotCircle`, `AlreadyLogged` | `finished {member, circle} defaulted` | M1 |
-| `summary(member) -> Summary`, `is_circle(circle) -> bool`, `outcome(circle, member, round) -> Option<Outcome>` | view | | | M1 |
+| `log_finish(circle, member, members: u32, contribution: i128, asset: Address, defaulted: bool)` | `circle` | `NotCircle`, `AlreadyLogged` | `finished {member, circle} defaulted` | M1 |
+| `summary(member) -> Summary`, `circles(member, start, limit) -> Vec<Address>`, `circle_entry(circle, member) -> Option<CircleEntry>`, `is_circle(circle) -> bool`, `outcome(circle, member, round) -> Option<Outcome>` | view | | | M1 |
 
 Rules:
 
