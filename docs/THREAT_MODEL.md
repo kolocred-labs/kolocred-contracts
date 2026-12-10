@@ -90,9 +90,7 @@ Last reviewed: 2026-12-05, against `main` at the M1 contracts and the M3 app.
 
 **Attack (or plain accident):** one invited member never joins. The circle cannot start, and the members who did join have their collateral locked with no way out.
 
-**Mitigation:** none today. The app shows "Waiting for everyone to join", and the organizer can only wait.
-
-**Open:** let the organizer cancel a forming circle, or let anyone cancel it after a deadline, refunding every member's collateral ([kolocred-contracts#2](https://github.com/kolocred-labs/kolocred-contracts/issues/2)).
+**Mitigation:** while a circle is `Forming`, the organizer can call `cancel()` at any time, and anyone can call `cancel()` once `created_at + 2 * round_secs` has passed. Cancelling sets `Status::Cancelled`, makes every joined member's collateral claimable through `withdraw`, and writes nothing to `record`.
 
 ### The asset is frozen or clawed back
 

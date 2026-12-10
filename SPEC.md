@@ -128,7 +128,8 @@ Because `grace_secs < round_secs`, round `r` closes before round `r + 1` is due.
 | --- | --- | --- |
 | `Config` | instance | `CircleConfig` |
 | `Record` | instance | `Address` |
-| `Status` | instance | `Status`: `Forming`, `Active` or `Finished` |
+| `Status` | instance | `Status`: `Forming`, `Active`, `Finished` or `Cancelled` |
+| `CreatedAt` | instance | `u64`, set by `__constructor` |
 | `StartedAt` | instance | `u64`, set by `start()` |
 | `Round` | instance | `u32`, the open round; 0 before start |
 | `Pot` | instance | `i128`, collected for the open round |
@@ -156,12 +157,13 @@ Keeping every member's state in one instance entry means `close_round` reads and
 | --- | --- | --- | --- | --- |
 | `__constructor(config: CircleConfig, record: Address)` | none | `InvalidConfig` (`validate_config` fails) | | M0 |
 | `config() -> CircleConfig`, `record() -> Address`, `status() -> Status`, `round() -> u32` | view | | | M0 |
-| `join(member)` | member | `NotInvited`, `AlreadyJoined`, `AlreadyStarted` | `joined {member} collateral` | M1 |
-| `start()` | organizer | `NotAllJoined`, `AlreadyStarted` | `started started_at, round_secs` | M1 |
-| `contribute(member)` | member | `NotMember`, `NotStarted`, `AlreadyPaidThisRound`, `RoundClosed`, `CircleFinished` | `contributed {member, round} on_time: bool` | M1 |
-| `close_round()` | anyone | `NotStarted`, `RoundNotOver`, `CircleFinished` | `missed {member, round} from_collateral, debt` for each non-payer, then `payout {recipient, round} amount, withheld`; after the last round `finished` recovered | M1 |
+| `join(member)` | member | `NotInvited`, `AlreadyJoined`, `AlreadyStarted`, `CircleCancelled` | `joined {member} collateral` | M1 |
+| `start()` | organizer | `NotAllJoined`, `AlreadyStarted`, `CircleCancelled` | `started started_at, round_secs` | M1 |
+| `cancel()` | organizer before `cancel_deadline`, anyone at or after | `AlreadyStarted`, `CircleCancelled` | `cancelled refunded_members` | M4 |
+| `contribute(member)` | member | `NotMember`, `NotStarted`, `AlreadyPaidThisRound`, `RoundClosed`, `CircleFinished`, `CircleCancelled` | `contributed {member, round} on_time: bool` | M1 |
+| `close_round()` | anyone | `NotStarted`, `RoundNotOver`, `CircleFinished`, `CircleCancelled` | `missed {member, round} from_collateral, debt` for each non-payer, then `payout {recipient, round} amount, withheld`; after the last round `finished` recovered | M1 |
 | `withdraw(member)` | member | `CircleNotFinished`, `NothingToWithdraw` | `withdrawn {member} amount` | M1 |
-| `members() -> Vec<Address>` (payout order), `started_at() -> Option<u64>`, `pot() -> i128`, `recovered() -> i128`, `member(member) -> Option<MemberState>`, `paid(member, round) -> Option<Outcome>`, `recipient(round) -> Option<Address>`, `due_at(round) -> Option<u64>`, `closes_at(round) -> Option<u64>` | view | | | M1 |
+| `members() -> Vec<Address>` (payout order), `created_at() -> u64`, `cancel_deadline() -> u64`, `started_at() -> Option<u64>`, `pot() -> i128`, `recovered() -> i128`, `member(member) -> Option<MemberState>`, `paid(member, round) -> Option<Outcome>`, `recipient(round) -> Option<Address>`, `due_at(round) -> Option<u64>`, `closes_at(round) -> Option<u64>` | view | | | M1 |
 
 Rules:
 
@@ -172,7 +174,8 @@ Rules:
   2. The recipient is `members[r - 1]`. If the recipient has `Debt`, up to the whole pot is withheld to pay it down and added to `Recovered`. The rest is transferred to the recipient. If the pot was less than `contribution * members`, the difference is added to the recipient's `Shortfall`.
   3. Moves to round `r + 1`, or, after the last round, finishes the circle.
 - When the circle finishes: `Recovered` is assigned to members with a `Shortfall` until it runs out, first to members who never defaulted, then to the others, each group in payout order; each member's `Claimable` is their remaining collateral plus that compensation. A member is logged to the record as having completed the circle, or as defaulted if they ever had `Debt` (`defaulted`), even if it was later recovered. `Recovered` can never exceed the sum of shortfalls, because every unit of debt made one pot short by the same amount.
-- `withdraw` transfers `Claimable` once.
+- `cancel` cancels a `Forming` circle: the organizer may call it at any time, and anyone may call it once `created_at + 2 * round_secs` (two full round intervals, giving members time to join while preventing permanently stuck collateral if the organizer disappears) has been reached. It sets `Status::Cancelled`, moves every joined member's collateral to `claimable`, and writes nothing to `record`.
+- `withdraw` transfers `Claimable` once, when the circle is `Finished` or `Cancelled`.
 - Conservation: everything paid in (collateral and contributions) equals everything paid out (payouts and withdrawals) when every member has withdrawn. Tests check this on every scenario.
 
 ### Errors (`CircleError`)
@@ -192,6 +195,7 @@ Rules:
 | 11 | `CircleFinished` |
 | 12 | `CircleNotFinished` |
 | 13 | `NothingToWithdraw` |
+| 14 | `CircleCancelled` |
 
 ## `record` contract: the savings record
 
