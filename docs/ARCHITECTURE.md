@@ -72,3 +72,14 @@ One circle, from creation to the record (exercised end to end by `scripts/rotati
 ## Deployment
 
 Testnet only until the mainnet milestone. Contract ids are recorded in `deployments/testnet.json` in the contracts repo.
+
+## Resource budgets
+
+`contracts/circle/src/test_budget.rs` measures `close_round` on a 20-member (`MAX_MEMBERS`) circle where 10 members pay on time, 5 pay late, and 5 miss each round, and enforces the ceilings in `resource-budgets.json` in CI:
+
+| Scenario | CPU instructions (limit) | Memory bytes (limit) | Read entries (limit) | Write entries (limit) |
+| --- | --- | --- | --- | --- |
+| Mid-round (`round = 2`, 5 missed + debt/shortfall) | 3,104,908 (4,500,000) | 1,223,591 (2,000,000) | 18 (25) | 13 (20) |
+| Final round (`round = 20`, 5 missed + `finish` / 20× `log_finish`) | 36,193,068 (46,000,000) | 11,254,187 (15,000,000) | 50 (65) | 46 (55) |
+
+Soroban per-transaction network limits are 100,000,000 CPU instructions, 41,943,040 bytes (40 MiB) memory, 100 read entries, and 40 write entries. Mid-round `close_round` stays well inside every limit. The final round reaches 46 write entries because `finish` calls `record.log_finish` for all 20 members in the same transaction (20 `Finished` + 20 `Summary` + 5 `Logged` + 1 circle instance), which validates the follow-up noted in `docs/DECISIONS.md` to split finishing into a separate call for 20-member circles.
