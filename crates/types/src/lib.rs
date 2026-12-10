@@ -127,7 +127,15 @@ pub trait RecordInterface {
     /// Called by a circle for each member's contribution or missed round.
     fn log(env: Env, circle: Address, member: Address, round: u32, outcome: Outcome, amount: i128);
     /// Called by a circle for each member when it finishes.
-    fn log_finish(env: Env, circle: Address, member: Address, defaulted: bool);
+    fn log_finish(
+        env: Env,
+        circle: Address,
+        member: Address,
+        members: u32,
+        contribution: i128,
+        asset: Address,
+        defaulted: bool,
+    );
 }
 
 #[cfg(test)]

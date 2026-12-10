@@ -226,7 +226,14 @@ fn finish(env: &Env, config: &CircleConfig, state: &mut Map<Address, MemberState
         let mut m = state.get_unchecked(member.clone());
         m.claimable += m.collateral;
         m.collateral = 0;
-        record.log_finish(&circle, &member, &m.defaulted);
+        record.log_finish(
+            &circle,
+            &member,
+            &config.members.len(),
+            &config.contribution,
+            &config.asset,
+            &m.defaulted,
+        );
         state.set(member, m);
     }
     set(env, &DataKey::Recovered, &0i128);
