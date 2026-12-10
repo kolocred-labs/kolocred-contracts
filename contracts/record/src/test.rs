@@ -2,7 +2,9 @@ extern crate std;
 
 use super::*;
 use soroban_sdk::{
-    testutils::{Address as _, Events as _, Ledger as _, MockAuth, MockAuthInvoke},
+    testutils::{
+        storage::Persistent as _, Address as _, Events as _, Ledger as _, MockAuth, MockAuthInvoke,
+    },
     xdr::ScErrorType,
     Bytes, BytesN, Env, Error, Event as _, IntoVal,
 };
@@ -364,4 +366,52 @@ fn propose_upgrade_requires_the_admin() {
         .try_propose_upgrade(&hash);
     assert_auth_failure(result);
     assert_eq!(record.pending_upgrade(), None);
+}
+
+#[test]
+fn extend_raises_summary_ttl_without_auth_or_value_change() {
+    let (env, _admin, record, circle) = setup();
+    let member = Address::generate(&env);
+    record.log(&circle, &member, &1, &Outcome::OnTime, &100);
+    let before = record.summary(&member);
+
+    // Advance the ledger so the summary's TTL drops below PERSISTENT_EXTEND_TO.
+    let seq = env.ledger().sequence();
+    env.ledger().set_sequence_number(seq + 10_000);
+    let ttl_before = env.as_contract(&record.address, || {
+        env.storage()
+            .persistent()
+            .get_ttl(&DataKey::Summary(member.clone()))
+    });
+    assert!(ttl_before < PERSISTENT_EXTEND_TO);
+
+    // Clear mocked auths: extend must require no authorization.
+    env.set_auths(&[]);
+    record.extend(&member);
+    assert!(env.auths().is_empty());
+
+    let ttl_after = env.as_contract(&record.address, || {
+        env.storage()
+            .persistent()
+            .get_ttl(&DataKey::Summary(member.clone()))
+    });
+    assert_eq!(ttl_after, PERSISTENT_EXTEND_TO);
+    assert_eq!(record.summary(&member), before);
+}
+
+#[test]
+fn extend_is_a_noop_for_member_with_no_record() {
+    let (env, _admin, record, _circle) = setup();
+    let stranger = Address::generate(&env);
+
+    env.set_auths(&[]);
+    record.extend(&stranger);
+
+    assert_eq!(record.summary(&stranger), Summary::default());
+    let has_entry = env.as_contract(&record.address, || {
+        env.storage()
+            .persistent()
+            .has(&DataKey::Summary(stranger.clone()))
+    });
+    assert!(!has_entry);
 }

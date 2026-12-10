@@ -87,6 +87,22 @@ rustup toolchain install 1.100.0-x86_64-pc-windows-gnu --target wasm32v1-none --
 $env:RUSTUP_TOOLCHAIN = "1.100.0-x86_64-pc-windows-gnu"
 ```
 
+## Storage archival and restore
+
+Persistent entries in `record` (such as a member's `Summary`) live for 90 days (`PERSISTENT_EXTEND_TO`) after their last write. If a member stops saving for longer than 90 days, Soroban archives the entry—it is **not** deleted, and no history is lost, but reads will miss it until it is restored.
+
+- **Keep a record alive:** anyone can call `record.extend(member)` without authorization to extend `Summary(member)` back to 90 days without changing any value.
+- **Restore an archived entry:** use the Stellar CLI:
+
+```bash
+stellar contract restore \
+  --id <RECORD_CONTRACT_ID> \
+  --source-account <ACCOUNT> \
+  --network testnet \
+  --durability persistent \
+  --key <KEY_XDR>
+```
+
 ## Contributing
 
 Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`AGENTS.md`](AGENTS.md). Change `SPEC.md` first, in its own commit, then the code and tests. Report security problems privately through the Security tab ([`SECURITY.md`](SECURITY.md)); known attacks and open problems are in the [threat model](docs/THREAT_MODEL.md).

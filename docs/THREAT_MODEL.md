@@ -120,7 +120,9 @@ Last reviewed: 2026-12-05, against `main` at the M1 contracts and the M3 app.
 
 **Mitigation:** every write extends the entry to 90 days and the contract instances are extended on use. Archived Soroban entries can be restored; they are not deleted.
 
-**Open:** a cheap way for anyone to extend a member's record entries, and a restore step in the app when it meets an archived entry ([kolocred-contracts#7](https://github.com/kolocred-labs/kolocred-contracts/issues/7)).
+**Mitigation (updated):** anyone can call `record.extend(member)` without authorization to extend `Summary(member)` to 90 days without modifying any values.
+
+**Open:** a restore step in the app when it meets an archived entry.
 
 ### Privacy of the record
 
