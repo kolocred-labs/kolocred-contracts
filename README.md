@@ -100,6 +100,7 @@ Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`AGENTS.md`](AGENTS.md). Change `
 | [`SPEC.md`](SPEC.md) | This repo's specification |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Components, trust boundaries and state |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Dated decisions |
+| [`docs/ADMIN.md`](docs/ADMIN.md) | Running `record` and `factory` admin from a 2-of-3 Stellar multisig account |
 | [`docs/standards/`](docs/standards/) | Engineering standards shared by every KoloCred repo |
 
 ## Other KoloCred repos

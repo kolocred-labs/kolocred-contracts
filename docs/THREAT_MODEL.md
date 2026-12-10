@@ -31,7 +31,7 @@ Last reviewed: 2026-12-05, against `main` at the M1 contracts and the M3 app.
 ## Trust assumptions
 
 1. Stellar validators close ledgers with honest timestamps, give or take a few seconds. Due and close times compare against the ledger's clock.
-2. The admin key of `record` and `factory` is held safely. Today it is one testnet key (`kolocred-admin`).
+2. The admin key of `record` and `factory` is held safely. Today it is one testnet key (`kolocred-admin`); see [`docs/ADMIN.md`](ADMIN.md) and `scripts/multisig-admin-testnet.sh` for the 2-of-3 multisig setup required before mainnet.
 3. The asset a circle saves in stays transferable for the life of the circle.
 4. A lender treats the record as evidence of behaviour, not as identity: an address is not a person.
 
@@ -51,7 +51,7 @@ Last reviewed: 2026-12-05, against `main` at the M1 contracts and the M3 app.
 
 **Mitigation today:** `set_circle_wasm` publishes `circle_wasm_set`, so a watcher can see it; the app refuses contracts that do not point at this deployment's record.
 
-**Open:** put `set_circle_wasm` behind the same 2-day time lock as upgrades ([kolocred-contracts#1](https://github.com/kolocred-labs/kolocred-contracts/issues/1)), and hold the admin role in a multisig account ([kolocred-contracts#9](https://github.com/kolocred-labs/kolocred-contracts/issues/9)).
+**Open:** put `set_circle_wasm` behind the same 2-day time lock as upgrades ([kolocred-contracts#1](https://github.com/kolocred-labs/kolocred-contracts/issues/1)), and hold the admin role in a 2-of-3 multisig account ([`docs/ADMIN.md`](ADMIN.md), `scripts/multisig-admin-testnet.sh`).
 
 ### Admin upgrades the record to rewrite history
 
@@ -59,7 +59,7 @@ Last reviewed: 2026-12-05, against `main` at the M1 contracts and the M3 app.
 
 **Mitigation:** upgrades wait `UPGRADE_DELAY_LEDGERS` (about 2 days) after `propose_upgrade`, which emits an event, so members, lenders and the credit API can see a pending upgrade and react. `transfer_admin` needs both the old and the new admin to sign.
 
-**Open:** a single key can still do this after the delay. Multisig admin ([kolocred-contracts#9](https://github.com/kolocred-labs/kolocred-contracts/issues/9)); in the long run, a record with no upgrade path at all.
+**Open:** a single key can still do this after the delay. Run the admin role from a 2-of-3 multisig account ([`docs/ADMIN.md`](ADMIN.md), `scripts/multisig-admin-testnet.sh`); in the long run, a record with no upgrade path at all.
 
 ### A member takes an early pot and stops paying
 
