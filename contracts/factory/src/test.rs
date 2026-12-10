@@ -56,6 +56,7 @@ fn config(env: &Env, members: u32, asset: &Address) -> CircleConfig {
         organizer: list.get_unchecked(0),
         asset: asset.clone(),
         contribution: 10_000_000,
+        collateral_rounds: 1,
         members: list,
         round_secs: 7 * DAY_SECS,
         grace_secs: DAY_SECS,
@@ -156,6 +157,25 @@ fn create_circle_maps_every_rule_to_its_error() {
     zero.contribution = 0;
     assert_eq!(
         s.factory.try_create_circle(&zero),
+        Err(Ok(FactoryError::InvalidAmount.into()))
+    );
+    let mut bad_coll_zero = config(&s.env, 4, &asset);
+    bad_coll_zero.collateral_rounds = 0;
+    assert_eq!(
+        s.factory.try_create_circle(&bad_coll_zero),
+        Err(Ok(FactoryError::InvalidAmount.into()))
+    );
+    let mut bad_coll_high = config(&s.env, 4, &asset);
+    bad_coll_high.collateral_rounds = 4;
+    assert_eq!(
+        s.factory.try_create_circle(&bad_coll_high),
+        Err(Ok(FactoryError::InvalidAmount.into()))
+    );
+    let mut coll_overflow = config(&s.env, 4, &asset);
+    coll_overflow.collateral_rounds = 3;
+    coll_overflow.contribution = i128::MAX / 2;
+    assert_eq!(
+        s.factory.try_create_circle(&coll_overflow),
         Err(Ok(FactoryError::InvalidAmount.into()))
     );
     let mut schedule = config(&s.env, 4, &asset);
