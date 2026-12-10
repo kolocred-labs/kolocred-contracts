@@ -97,7 +97,9 @@ fn constructor_stores_admin_circle_wasm_and_record() {
 #[test]
 fn create_circle_deploys_a_registered_circle_with_the_rules() {
     let s = setup();
-    let rules = config(&s.env, 5, &Address::generate(&s.env));
+    let asset = Address::generate(&s.env);
+    s.factory.allow_asset(&asset);
+    let rules = config(&s.env, 5, &asset);
 
     let id = s.factory.create_circle(&rules);
 
@@ -125,6 +127,7 @@ fn create_circle_deploys_a_registered_circle_with_the_rules() {
 fn each_circle_gets_its_own_address() {
     let s = setup();
     let asset = Address::generate(&s.env);
+    s.factory.allow_asset(&asset);
     let first = s.factory.create_circle(&config(&s.env, 3, &asset));
     let second = s.factory.create_circle(&config(&s.env, 3, &asset));
     assert_ne!(first, second);
@@ -194,6 +197,7 @@ fn a_circle_created_by_the_factory_writes_the_record_end_to_end() {
         .env
         .register_stellar_asset_contract_v2(Address::generate(&s.env));
     let token = TokenClient::new(&s.env, &sac.address());
+    s.factory.allow_asset(&sac.address());
     let rules = config(&s.env, 3, &sac.address());
     for member in rules.members.iter() {
         StellarAssetClient::new(&s.env, &sac.address()).mint(&member, &100_000_000);
@@ -339,4 +343,107 @@ fn propose_upgrade_requires_the_admin() {
         .try_propose_upgrade(&hash);
     assert_auth_failure(result);
     assert_eq!(s.factory.pending_upgrade(), None);
+}
+
+#[test]
+fn create_circle_refuses_unlisted_asset() {
+    let s = setup();
+    let unlisted = Address::generate(&s.env);
+    assert!(!s.factory.is_asset_allowed(&unlisted));
+    let rules = config(&s.env, 3, &unlisted);
+    assert_eq!(
+        s.factory.try_create_circle(&rules),
+        Err(Ok(FactoryError::AssetNotAllowed.into()))
+    );
+    assert_eq!(s.factory.circle_count(), 0);
+}
+
+#[test]
+fn allow_and_disallow_asset_require_admin_and_emit_events() {
+    let s = setup();
+    let asset = Address::generate(&s.env);
+
+    s.factory.allow_asset(&asset);
+    assert_eq!(s.env.auths()[0].0, s.admin);
+    assert_eq!(
+        s.env.events().all().filter_by_contract(&s.factory.address),
+        std::vec![AssetAllowed {
+            asset: asset.clone()
+        }
+        .to_xdr(&s.env, &s.factory.address)]
+    );
+    assert!(s.factory.is_asset_allowed(&asset));
+
+    s.factory.disallow_asset(&asset);
+    assert_eq!(s.env.auths()[0].0, s.admin);
+    assert_eq!(
+        s.env.events().all().filter_by_contract(&s.factory.address),
+        std::vec![AssetDisallowed {
+            asset: asset.clone()
+        }
+        .to_xdr(&s.env, &s.factory.address)]
+    );
+    assert!(!s.factory.is_asset_allowed(&asset));
+
+    let stranger = Address::generate(&s.env);
+    let allow_res = s
+        .factory
+        .mock_auths(&[MockAuth {
+            address: &stranger,
+            invoke: &MockAuthInvoke {
+                contract: &s.factory.address,
+                fn_name: "allow_asset",
+                args: (asset.clone(),).into_val(&s.env),
+                sub_invokes: &[],
+            },
+        }])
+        .try_allow_asset(&asset);
+    assert_auth_failure(allow_res);
+    assert!(!s.factory.is_asset_allowed(&asset));
+
+    s.factory.allow_asset(&asset);
+    let disallow_res = s
+        .factory
+        .mock_auths(&[MockAuth {
+            address: &stranger,
+            invoke: &MockAuthInvoke {
+                contract: &s.factory.address,
+                fn_name: "disallow_asset",
+                args: (asset.clone(),).into_val(&s.env),
+                sub_invokes: &[],
+            },
+        }])
+        .try_disallow_asset(&asset);
+    assert_auth_failure(disallow_res);
+    assert!(s.factory.is_asset_allowed(&asset));
+}
+
+#[test]
+fn disallowing_asset_does_not_affect_existing_circles() {
+    let s = setup();
+    let sac = s
+        .env
+        .register_stellar_asset_contract_v2(Address::generate(&s.env));
+    let asset = sac.address();
+    s.factory.allow_asset(&asset);
+
+    let rules = config(&s.env, 3, &asset);
+    for member in rules.members.iter() {
+        StellarAssetClient::new(&s.env, &asset).mint(&member, &100_000_000);
+    }
+    let circle_id = s.factory.create_circle(&rules);
+
+    // Disallow the asset: new circles fail, but the existing circle still runs.
+    s.factory.disallow_asset(&asset);
+    assert_eq!(
+        s.factory.try_create_circle(&config(&s.env, 3, &asset)),
+        Err(Ok(FactoryError::AssetNotAllowed.into()))
+    );
+
+    let circle = SavingsCircleClient::new(&s.env, &circle_id);
+    for member in rules.members.iter() {
+        circle.join(&member);
+    }
+    circle.start();
+    assert_eq!(circle.status(), Status::Active);
 }

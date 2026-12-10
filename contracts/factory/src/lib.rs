@@ -7,7 +7,7 @@
 
 use kolocred_types::{
     validate_config, CircleConfig, ConfigIssue, PendingUpgrade, RecordClient, INSTANCE_EXTEND_TO,
-    INSTANCE_THRESHOLD, UPGRADE_DELAY_LEDGERS,
+    INSTANCE_THRESHOLD, PERSISTENT_EXTEND_TO, PERSISTENT_THRESHOLD, UPGRADE_DELAY_LEDGERS,
 };
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, Address,
@@ -22,6 +22,7 @@ enum DataKey {
     Record,
     CircleCount,
     PendingUpgrade,
+    AllowedAsset(Address),
 }
 
 /// Errors of the factory contract. Codes are fixed: append, never renumber.
@@ -36,6 +37,7 @@ pub enum FactoryError {
     InvalidSchedule = 5,
     UpgradeNotProposed = 6,
     UpgradeDelayNotElapsed = 7,
+    AssetNotAllowed = 8,
 }
 
 impl From<ConfigIssue> for FactoryError {
@@ -67,6 +69,20 @@ pub struct CircleCreated {
 pub struct CircleWasmSet {
     #[topic]
     pub circle_wasm: BytesN<32>,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AssetAllowed {
+    #[topic]
+    pub asset: Address,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AssetDisallowed {
+    #[topic]
+    pub asset: Address,
 }
 
 #[contractevent]
@@ -125,6 +141,23 @@ fn pending(env: &Env) -> PendingUpgrade {
     }
 }
 
+fn is_allowed(env: &Env, asset: &Address) -> bool {
+    let key = DataKey::AllowedAsset(asset.clone());
+    if env
+        .storage()
+        .persistent()
+        .get::<_, bool>(&key)
+        .unwrap_or(false)
+    {
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, PERSISTENT_THRESHOLD, PERSISTENT_EXTEND_TO);
+        true
+    } else {
+        false
+    }
+}
+
 /// The deployment salt for the `count`-th circle: the count, big-endian, in
 /// the last four bytes.
 fn salt(env: &Env, count: u32) -> BytesN<32> {
@@ -152,6 +185,9 @@ impl CircleFactory {
         config.organizer.require_auth();
         if let Err(issue) = validate_config(&config) {
             panic_with_error!(&env, FactoryError::from(issue));
+        }
+        if !is_allowed(&env, &config.asset) {
+            panic_with_error!(&env, FactoryError::AssetNotAllowed);
         }
         let count: u32 = get(&env, &DataKey::CircleCount);
         let wasm: BytesN<32> = get(&env, &DataKey::CircleWasm);
@@ -190,6 +226,33 @@ impl CircleFactory {
             .set(&DataKey::CircleWasm, &circle_wasm);
         bump_instance(&env);
         CircleWasmSet { circle_wasm }.publish(&env);
+    }
+
+    /// Adds `asset` to the allowlist so new circles may use it. Admin-only.
+    pub fn allow_asset(env: Env, asset: Address) {
+        admin(&env).require_auth();
+        let key = DataKey::AllowedAsset(asset.clone());
+        env.storage().persistent().set(&key, &true);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, PERSISTENT_THRESHOLD, PERSISTENT_EXTEND_TO);
+        bump_instance(&env);
+        AssetAllowed { asset }.publish(&env);
+    }
+
+    /// Removes `asset` from the allowlist for new circles. Existing circles
+    /// using `asset` are unaffected. Admin-only.
+    pub fn disallow_asset(env: Env, asset: Address) {
+        admin(&env).require_auth();
+        let key = DataKey::AllowedAsset(asset.clone());
+        env.storage().persistent().remove(&key);
+        bump_instance(&env);
+        AssetDisallowed { asset }.publish(&env);
+    }
+
+    /// Returns whether `asset` is currently allowed for new circles.
+    pub fn is_asset_allowed(env: Env, asset: Address) -> bool {
+        is_allowed(&env, &asset)
     }
 
     pub fn admin(env: Env) -> Address {

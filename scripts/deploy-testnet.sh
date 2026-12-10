@@ -73,6 +73,11 @@ FACTORY_ID="$(stellar contract deploy --wasm "$WASM_DIR/kolocred_factory.wasm" \
 log "linking the record to the factory"
 invoke "$RECORD_ID" set_factory --factory "$FACTORY_ID" >/dev/null
 
+TESTNET_XLM="CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+log "allowing testnet XLM and test USDC on the factory"
+invoke "$FACTORY_ID" allow_asset --asset "$TESTNET_XLM" >/dev/null
+invoke "$FACTORY_ID" allow_asset --asset "$USDC_ID" >/dev/null
+
 mkdir -p deployments
 cat > "$OUT" <<EOF
 {

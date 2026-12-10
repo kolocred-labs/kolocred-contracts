@@ -84,6 +84,7 @@ An upgrade becomes executable `UPGRADE_DELAY_LEDGERS` after it is proposed, so a
 | `Record` | instance | `Address` of the `record` contract |
 | `CircleCount` | instance | `u32`, also the salt of the next deployment |
 | `PendingUpgrade` | instance | `PendingUpgrade` |
+| `AllowedAsset(Address)` | persistent | `bool`, whether new circles may use this asset |
 
 ### Functions
 
@@ -91,8 +92,11 @@ An upgrade becomes executable `UPGRADE_DELAY_LEDGERS` after it is proposed, so a
 | --- | --- | --- | --- | --- |
 | `__constructor(admin, circle_wasm: BytesN<32>, record: Address)` | none | | | M0 |
 | `circle_wasm() -> BytesN<32>`, `record() -> Address`, `circle_count() -> u32` | view | | | M0 |
-| `create_circle(config: CircleConfig) -> Address` | `config.organizer` | `TooFewMembers`, `TooManyMembers`, `DuplicateMember`, `InvalidAmount`, `InvalidSchedule` | `circle_created {circle, organizer} members, contribution, round_secs` | M1 |
+| `create_circle(config: CircleConfig) -> Address` | `config.organizer` | `TooFewMembers`, `TooManyMembers`, `DuplicateMember`, `InvalidAmount`, `InvalidSchedule`, `AssetNotAllowed` | `circle_created {circle, organizer} members, contribution, round_secs` | M1 |
 | `set_circle_wasm(circle_wasm: BytesN<32>)` | admin | | `circle_wasm_set {circle_wasm}` | M1 |
+| `allow_asset(asset: Address)` | admin | | `asset_allowed {asset}` | M4 |
+| `disallow_asset(asset: Address)` | admin | | `asset_disallowed {asset}` | M4 |
+| `is_asset_allowed(asset: Address) -> bool` | view | | | M4 |
 
 `create_circle` validates the config, deploys a `circle` from `CircleWasm` with salt `CircleCount`, passes it the config and the record address, then calls `record.register_circle(circle)` in the same transaction. Changing `CircleWasm` only affects circles created afterwards.
 
@@ -107,6 +111,7 @@ An upgrade becomes executable `UPGRADE_DELAY_LEDGERS` after it is proposed, so a
 | 5 | `InvalidSchedule` |
 | 6 | `UpgradeNotProposed` |
 | 7 | `UpgradeDelayNotElapsed` |
+| 8 | `AssetNotAllowed` |
 
 ## `circle` contract: one savings circle
 
