@@ -262,3 +262,7 @@ Every event is a `#[contractevent]`: the first topic is the event name in snake 
 4. `record.set_factory(factory)`.
 
 `scripts/deploy-testnet.sh` (M1) does this and writes the ids to `deployments/testnet.json`.
+
+## Events
+
+See [`docs/EVENTS.md`](docs/EVENTS.md) for the complete, CI-verified reference of all events published by `record`, `circle`, and `factory`.

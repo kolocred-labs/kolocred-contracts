@@ -100,3 +100,9 @@ jobs:
           sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
       - name: Scan the full history
         run: gitleaks git --redact --verbose .
+
+  events-doc-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/check-events-doc.py && python3 -m unittest scripts/test_check_events_doc.py
