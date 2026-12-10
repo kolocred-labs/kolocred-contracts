@@ -231,28 +231,136 @@ fn a_circle_created_by_the_factory_writes_the_record_end_to_end() {
 }
 
 #[test]
-fn set_circle_wasm_applies_to_new_circles_only_and_needs_the_admin() {
+fn circle_wasm_update_runs_only_after_delay_and_applies_to_new_circles_only() {
     let s = setup();
-    let hash = BytesN::from_array(&s.env, &[9; 32]);
-    s.factory.set_circle_wasm(&hash);
-    assert_eq!(s.env.auths()[0].0, s.admin);
-    assert_eq!(s.factory.circle_wasm(), hash);
+    s.env.ledger().set_sequence_number(1_000);
+    let original_hash = s.factory.circle_wasm();
+    let asset = Address::generate(&s.env);
+    let old_circle_id = s.factory.create_circle(&config(&s.env, 3, &asset));
+    let new_hash = BytesN::from_array(&s.env, &[9; 32]);
 
+    s.factory.propose_circle_wasm(&new_hash);
+    assert_eq!(s.env.auths()[0].0, s.admin);
+    assert_eq!(
+        s.env.events().all().filter_by_contract(&s.factory.address),
+        std::vec![CircleWasmProposed {
+            circle_wasm: new_hash.clone(),
+            executable_at_ledger: 1_000 + UPGRADE_DELAY_LEDGERS,
+        }
+        .to_xdr(&s.env, &s.factory.address)]
+    );
+    // Immediate effect is blocked: active hash is still the original.
+    assert_eq!(s.factory.circle_wasm(), original_hash);
+    let pending = s.factory.pending_circle_wasm().unwrap();
+    assert_eq!(pending.wasm_hash, new_hash);
+    assert_eq!(pending.executable_at_ledger, 1_000 + UPGRADE_DELAY_LEDGERS);
+
+    s.env
+        .ledger()
+        .set_sequence_number(1_000 + UPGRADE_DELAY_LEDGERS - 1);
+    assert_eq!(
+        s.factory.try_execute_circle_wasm(),
+        Err(Ok(FactoryError::UpgradeDelayNotElapsed.into()))
+    );
+    assert_eq!(s.factory.circle_wasm(), original_hash);
+
+    s.env
+        .ledger()
+        .set_sequence_number(1_000 + UPGRADE_DELAY_LEDGERS);
+    s.factory.execute_circle_wasm();
+    assert_eq!(s.env.auths()[0].0, s.admin);
+    assert_eq!(
+        s.env.events().all().filter_by_contract(&s.factory.address),
+        std::vec![CircleWasmSet {
+            circle_wasm: new_hash.clone()
+        }
+        .to_xdr(&s.env, &s.factory.address)]
+    );
+    assert_eq!(s.factory.circle_wasm(), new_hash);
+    assert_eq!(s.factory.pending_circle_wasm(), None);
+
+    // Existing circles keep their code and remain readable.
+    let old_circle = SavingsCircleClient::new(&s.env, &old_circle_id);
+    assert_eq!(old_circle.status(), Status::Forming);
+}
+
+#[test]
+fn cancel_circle_wasm_clears_the_proposal() {
+    let s = setup();
+    let original_hash = s.factory.circle_wasm();
+    let hash = BytesN::from_array(&s.env, &[8; 32]);
+    s.factory.propose_circle_wasm(&hash);
+
+    s.factory.cancel_circle_wasm();
+    assert_eq!(s.env.auths()[0].0, s.admin);
+    assert_eq!(
+        s.env.events().all().filter_by_contract(&s.factory.address),
+        std::vec![CircleWasmCancelled { circle_wasm: hash }.to_xdr(&s.env, &s.factory.address)]
+    );
+    assert_eq!(s.factory.pending_circle_wasm(), None);
+    assert_eq!(s.factory.circle_wasm(), original_hash);
+    assert_eq!(
+        s.factory.try_cancel_circle_wasm(),
+        Err(Ok(FactoryError::UpgradeNotProposed.into()))
+    );
+    assert_eq!(
+        s.factory.try_execute_circle_wasm(),
+        Err(Ok(FactoryError::UpgradeNotProposed.into()))
+    );
+}
+
+#[test]
+fn circle_wasm_update_functions_require_the_admin() {
+    let s = setup();
     let stranger = Address::generate(&s.env);
-    let result = s
+    let hash = BytesN::from_array(&s.env, &[1; 32]);
+    let propose_res = s
         .factory
         .mock_auths(&[MockAuth {
             address: &stranger,
             invoke: &MockAuthInvoke {
                 contract: &s.factory.address,
-                fn_name: "set_circle_wasm",
-                args: (BytesN::from_array(&s.env, &[1; 32]),).into_val(&s.env),
+                fn_name: "propose_circle_wasm",
+                args: (hash.clone(),).into_val(&s.env),
                 sub_invokes: &[],
             },
         }])
-        .try_set_circle_wasm(&BytesN::from_array(&s.env, &[1; 32]));
-    assert_auth_failure(result);
-    assert_eq!(s.factory.circle_wasm(), hash);
+        .try_propose_circle_wasm(&hash);
+    assert_auth_failure(propose_res);
+    assert_eq!(s.factory.pending_circle_wasm(), None);
+
+    s.factory.propose_circle_wasm(&hash);
+    s.env
+        .ledger()
+        .set_sequence_number(UPGRADE_DELAY_LEDGERS + 1);
+    let exec_res = s
+        .factory
+        .mock_auths(&[MockAuth {
+            address: &stranger,
+            invoke: &MockAuthInvoke {
+                contract: &s.factory.address,
+                fn_name: "execute_circle_wasm",
+                args: ().into_val(&s.env),
+                sub_invokes: &[],
+            },
+        }])
+        .try_execute_circle_wasm();
+    assert_auth_failure(exec_res);
+
+    let cancel_res = s
+        .factory
+        .mock_auths(&[MockAuth {
+            address: &stranger,
+            invoke: &MockAuthInvoke {
+                contract: &s.factory.address,
+                fn_name: "cancel_circle_wasm",
+                args: ().into_val(&s.env),
+                sub_invokes: &[],
+            },
+        }])
+        .try_cancel_circle_wasm();
+    assert_auth_failure(cancel_res);
+    assert!(s.factory.pending_circle_wasm().is_some());
 }
 
 #[test]

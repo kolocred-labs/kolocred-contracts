@@ -84,6 +84,7 @@ An upgrade becomes executable `UPGRADE_DELAY_LEDGERS` after it is proposed, so a
 | `Record` | instance | `Address` of the `record` contract |
 | `CircleCount` | instance | `u32`, also the salt of the next deployment |
 | `PendingUpgrade` | instance | `PendingUpgrade` |
+| `PendingCircleWasm` | instance | `PendingUpgrade` |
 
 ### Functions
 
@@ -92,9 +93,12 @@ An upgrade becomes executable `UPGRADE_DELAY_LEDGERS` after it is proposed, so a
 | `__constructor(admin, circle_wasm: BytesN<32>, record: Address)` | none | | | M0 |
 | `circle_wasm() -> BytesN<32>`, `record() -> Address`, `circle_count() -> u32` | view | | | M0 |
 | `create_circle(config: CircleConfig) -> Address` | `config.organizer` | `TooFewMembers`, `TooManyMembers`, `DuplicateMember`, `InvalidAmount`, `InvalidSchedule` | `circle_created {circle, organizer} members, contribution, round_secs` | M1 |
-| `set_circle_wasm(circle_wasm: BytesN<32>)` | admin | | `circle_wasm_set {circle_wasm}` | M1 |
+| `propose_circle_wasm(circle_wasm: BytesN<32>)` | admin | | `circle_wasm_proposed {circle_wasm} executable_at_ledger` | M4 |
+| `execute_circle_wasm()` | admin | `UpgradeNotProposed`, `UpgradeDelayNotElapsed` | `circle_wasm_set {circle_wasm}` | M4 |
+| `cancel_circle_wasm()` | admin | `UpgradeNotProposed` | `circle_wasm_cancelled {circle_wasm}` | M4 |
+| `pending_circle_wasm() -> Option<PendingUpgrade>` | view | | | M4 |
 
-`create_circle` validates the config, deploys a `circle` from `CircleWasm` with salt `CircleCount`, passes it the config and the record address, then calls `record.register_circle(circle)` in the same transaction. Changing `CircleWasm` only affects circles created afterwards.
+`create_circle` validates the config, deploys a `circle` from `CircleWasm` with salt `CircleCount`, passes it the config and the record address, then calls `record.register_circle(circle)` in the same transaction. Changing `CircleWasm` follows the same `UPGRADE_DELAY_LEDGERS` time lock as contract upgrades (`propose_circle_wasm`, then `execute_circle_wasm` after the delay, or `cancel_circle_wasm`), and only affects circles created after `execute_circle_wasm`.
 
 ### Errors (`FactoryError`)
 

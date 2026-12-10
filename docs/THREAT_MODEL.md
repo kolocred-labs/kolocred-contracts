@@ -23,7 +23,7 @@ Last reviewed: 2026-12-05, against `main` at the M1 contracts and the M3 app.
 | Member | join, contribute, withdraw in circles they are invited to; sign consents | nothing beyond their own actions |
 | Organizer | choose the rules and the payout order; start the circle | nothing after creation: a circle has no admin |
 | Anyone | call `close_round` once a round has closed; read every contract | nothing |
-| Admin of `record` and `factory` | `set_factory` once; `set_circle_wasm`; upgrade both contracts after a 2-day time lock; transfer admin | not changing past entries (enforced only by the time lock and public events) |
+| Admin of `record` and `factory` | `set_factory` once; update circle wasm and upgrade both contracts after a 2-day time lock; transfer admin | not changing past entries (enforced only by the time lock and public events) |
 | Asset issuer | for an asset with those flags: freeze accounts, claw back balances | keeping the asset transferable |
 | Credit API operator | run the indexer and the API, register lenders | relaying `record.summary` honestly, keeping the access log |
 | Lender | read a member's record through the API while a consent is active | nothing |
@@ -47,11 +47,11 @@ Last reviewed: 2026-12-05, against `main` at the M1 contracts and the M3 app.
 
 ### Factory admin swaps the circle code
 
-**Attack:** the factory admin calls `set_circle_wasm` with code that logs whatever it likes to the record, or sends collateral elsewhere. Every circle created afterwards runs that code, and `set_circle_wasm` takes effect at once. Circles created before the change keep their code.
+**Attack:** the factory admin installs malicious circle code that logs whatever it likes to the record, or sends collateral elsewhere. Every circle created afterwards would run that code. Circles created before the change keep their code.
 
-**Mitigation today:** `set_circle_wasm` publishes `circle_wasm_set`, so a watcher can see it; the app refuses contracts that do not point at this deployment's record.
+**Mitigation:** changing the circle wasm requires `propose_circle_wasm`, waiting `UPGRADE_DELAY_LEDGERS` (about 2 days), and calling `execute_circle_wasm` (or `cancel_circle_wasm` to abort). Each step requires admin authorization and emits an event (`circle_wasm_proposed`, `circle_wasm_set`, `circle_wasm_cancelled`), giving watchers time to react. The app also refuses contracts that do not point at this deployment's record.
 
-**Open:** put `set_circle_wasm` behind the same 2-day time lock as upgrades ([kolocred-contracts#1](https://github.com/kolocred-labs/kolocred-contracts/issues/1)), and hold the admin role in a multisig account ([kolocred-contracts#9](https://github.com/kolocred-labs/kolocred-contracts/issues/9)).
+**Open:** hold the admin role in a multisig account ([kolocred-contracts#9](https://github.com/kolocred-labs/kolocred-contracts/issues/9)).
 
 ### Admin upgrades the record to rewrite history
 
