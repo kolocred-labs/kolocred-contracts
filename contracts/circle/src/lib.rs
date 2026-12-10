@@ -20,6 +20,7 @@ enum DataKey {
     Config,
     Record,
     Status,
+    CreatedAt,
     StartedAt,
     Round,
     Pot,
@@ -39,6 +40,8 @@ pub enum Status {
     Active,
     /// Every round is closed; members can withdraw.
     Finished,
+    /// Cancelled before starting; joined members can withdraw their collateral.
+    Cancelled,
 }
 
 /// One member's money in the circle. See `SPEC.md` ("`circle` contract").
@@ -77,6 +80,7 @@ pub enum CircleError {
     CircleFinished = 11,
     CircleNotFinished = 12,
     NothingToWithdraw = 13,
+    CircleCancelled = 14,
 }
 
 #[contractevent]
@@ -137,6 +141,13 @@ pub struct Finished {
 
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Cancelled {
+    /// Number of joined members whose collateral became claimable.
+    pub refunded_members: u32,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Withdrawn {
     #[topic]
     pub member: Address,
@@ -189,10 +200,16 @@ fn closes_at(config: &CircleConfig, started_at: u64, round: u32) -> u64 {
 }
 
 /// Fails unless the circle is running.
+fn cancel_deadline_of(env: &Env, config: &CircleConfig) -> u64 {
+    let created_at: u64 = get(env, &DataKey::CreatedAt);
+    created_at.saturating_add(config.round_secs.saturating_mul(2))
+}
+
 fn require_active(env: &Env) {
     match status(env) {
         Status::Forming => panic_with_error!(env, CircleError::NotStarted),
         Status::Finished => panic_with_error!(env, CircleError::CircleFinished),
+        Status::Cancelled => panic_with_error!(env, CircleError::CircleCancelled),
         Status::Active => {}
     }
 }
@@ -246,6 +263,7 @@ impl SavingsCircle {
         set(&env, &DataKey::Config, &config);
         set(&env, &DataKey::Record, &record);
         set(&env, &DataKey::Status, &Status::Forming);
+        set(&env, &DataKey::CreatedAt, &env.ledger().timestamp());
         set(&env, &DataKey::Round, &0u32);
         set(&env, &DataKey::Pot, &0i128);
         set(&env, &DataKey::Recovered, &0i128);
@@ -262,8 +280,12 @@ impl SavingsCircle {
     pub fn join(env: Env, member: Address) {
         member.require_auth();
         let config = config(&env);
-        if status(&env) != Status::Forming {
-            panic_with_error!(&env, CircleError::AlreadyStarted);
+        match status(&env) {
+            Status::Forming => {}
+            Status::Cancelled => panic_with_error!(&env, CircleError::CircleCancelled),
+            Status::Active | Status::Finished => {
+                panic_with_error!(&env, CircleError::AlreadyStarted)
+            }
         }
         if !config.members.contains(&member) {
             panic_with_error!(&env, CircleError::NotInvited);
@@ -299,8 +321,12 @@ impl SavingsCircle {
     pub fn start(env: Env) {
         let config = config(&env);
         config.organizer.require_auth();
-        if status(&env) != Status::Forming {
-            panic_with_error!(&env, CircleError::AlreadyStarted);
+        match status(&env) {
+            Status::Forming => {}
+            Status::Cancelled => panic_with_error!(&env, CircleError::CircleCancelled),
+            Status::Active | Status::Finished => {
+                panic_with_error!(&env, CircleError::AlreadyStarted)
+            }
         }
         let joined: u32 = get(&env, &DataKey::JoinedCount);
         if joined < config.members.len() {
@@ -316,6 +342,38 @@ impl SavingsCircle {
             round_secs: config.round_secs,
         }
         .publish(&env);
+    }
+
+    /// Cancels a forming circle and makes each joined member's collateral
+    /// claimable via `withdraw`. The organizer may cancel at any time while
+    /// forming; anyone may cancel once `cancel_deadline()` has been reached.
+    /// Writes nothing to the savings record.
+    pub fn cancel(env: Env) {
+        match status(&env) {
+            Status::Forming => {}
+            Status::Cancelled => panic_with_error!(&env, CircleError::CircleCancelled),
+            Status::Active | Status::Finished => {
+                panic_with_error!(&env, CircleError::AlreadyStarted)
+            }
+        }
+        let config = config(&env);
+        if env.ledger().timestamp() < cancel_deadline_of(&env, &config) {
+            config.organizer.require_auth();
+        }
+        let mut state = members(&env);
+        let mut refunded_members = 0u32;
+        for member in config.members.iter() {
+            if let Some(mut m) = state.get(member.clone()) {
+                m.claimable += m.collateral;
+                m.collateral = 0;
+                state.set(member, m);
+                refunded_members += 1;
+            }
+        }
+        set(&env, &DataKey::Members, &state);
+        set(&env, &DataKey::Status, &Status::Cancelled);
+        bump_instance(&env);
+        Cancelled { refunded_members }.publish(&env);
     }
 
     /// Pays `member`'s contribution for the open round: on time up to its due
@@ -451,11 +509,11 @@ impl SavingsCircle {
         bump_instance(&env);
     }
 
-    /// Pays `member` what they can claim once the circle has finished:
-    /// their remaining collateral plus any compensation.
+    /// Pays `member` what they can claim once the circle has finished or been
+    /// cancelled: their remaining collateral plus any compensation.
     pub fn withdraw(env: Env, member: Address) {
         member.require_auth();
-        if status(&env) != Status::Finished {
+        if !matches!(status(&env), Status::Finished | Status::Cancelled) {
             panic_with_error!(&env, CircleError::CircleNotFinished);
         }
         let config = config(&env);
@@ -497,6 +555,16 @@ impl SavingsCircle {
     /// Members in payout order.
     pub fn members(env: Env) -> Vec<Address> {
         config(&env).members
+    }
+
+    /// Ledger timestamp when the circle was constructed.
+    pub fn created_at(env: Env) -> u64 {
+        get(&env, &DataKey::CreatedAt)
+    }
+
+    /// Timestamp after which anyone may cancel the circle if it is still forming.
+    pub fn cancel_deadline(env: Env) -> u64 {
+        cancel_deadline_of(&env, &config(&env))
     }
 
     pub fn started_at(env: Env) -> Option<u64> {

@@ -577,3 +577,101 @@ fn withdraw_waits_for_the_end_and_pays_once() {
         Err(Ok(CircleError::NothingToWithdraw.into()))
     );
 }
+
+// --------------------------------------------------------------------- cancel
+
+#[test]
+fn organizer_can_cancel_forming_circle_and_members_withdraw_collateral() {
+    let s = Setup::new(3);
+    // Only two of three members join.
+    s.circle.join(&s.members[0]);
+    s.circle.join(&s.members[1]);
+    assert_eq!(s.token.balance(&s.circle.address), 2 * C);
+    assert_eq!(s.circle.created_at(), START);
+    assert_eq!(s.circle.cancel_deadline(), START + 2 * ROUND);
+
+    s.circle.cancel();
+    assert_eq!(s.circle.status(), Status::Cancelled);
+
+    // Further lifecycle calls fail with CircleCancelled.
+    assert_eq!(
+        s.circle.try_join(&s.members[2]),
+        Err(Ok(CircleError::CircleCancelled.into()))
+    );
+    assert_eq!(
+        s.circle.try_start(),
+        Err(Ok(CircleError::CircleCancelled.into()))
+    );
+    assert_eq!(
+        s.circle.try_contribute(&s.members[0]),
+        Err(Ok(CircleError::CircleCancelled.into()))
+    );
+    assert_eq!(
+        s.circle.try_close_round(),
+        Err(Ok(CircleError::CircleCancelled.into()))
+    );
+    assert_eq!(
+        s.circle.try_cancel(),
+        Err(Ok(CircleError::CircleCancelled.into()))
+    );
+
+    // Joined members withdraw exactly their collateral; non-joined cannot.
+    s.circle.withdraw(&s.members[0]);
+    s.circle.withdraw(&s.members[1]);
+    assert_eq!(
+        s.circle.try_withdraw(&s.members[2]),
+        Err(Ok(CircleError::NothingToWithdraw.into()))
+    );
+    assert_eq!(s.token.balance(&s.circle.address), 0);
+    for i in 0..3 {
+        assert_eq!(s.balance(i), FUNDS);
+        assert_eq!(s.record.summary(&s.members[i]), Summary::default());
+    }
+}
+
+#[test]
+fn stranger_cannot_cancel_before_deadline_but_can_after() {
+    let s = Setup::new(3);
+    s.circle.join(&s.members[0]);
+
+    let stranger = Address::generate(&s.env);
+    s.at(START + 2 * ROUND - 1);
+    let early = s
+        .circle
+        .mock_auths(&[MockAuth {
+            address: &stranger,
+            invoke: &MockAuthInvoke {
+                contract: &s.circle.address,
+                fn_name: "cancel",
+                args: ().into_val(&s.env),
+                sub_invokes: &[],
+            },
+        }])
+        .try_cancel();
+    match early {
+        Err(Ok(err)) => assert!(!err.is_type(ScErrorType::Contract)),
+        other => panic!("expected auth failure before deadline, got {other:?}"),
+    }
+    assert_eq!(s.circle.status(), Status::Forming);
+
+    // At the deadline, anyone can cancel with no authorization.
+    s.at(START + 2 * ROUND);
+    s.env.set_auths(&[]);
+    s.circle.cancel();
+    assert_eq!(s.circle.status(), Status::Cancelled);
+
+    s.env.mock_all_auths();
+    s.circle.withdraw(&s.members[0]);
+    assert_eq!(s.balance(0), FUNDS);
+    assert_eq!(s.token.balance(&s.circle.address), 0);
+}
+
+#[test]
+fn started_circle_cannot_be_cancelled() {
+    let s = Setup::started(3);
+    assert_eq!(
+        s.circle.try_cancel(),
+        Err(Ok(CircleError::AlreadyStarted.into()))
+    );
+    assert_eq!(s.circle.status(), Status::Active);
+}
