@@ -20,3 +20,4 @@ kolocred-types = { workspace = true }
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
 kolocred-record = { path = "../record" }
+proptest = "1.12"
