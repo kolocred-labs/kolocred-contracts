@@ -12,7 +12,7 @@ use soroban_sdk::{
 };
 
 /// The circle wasm built by `stellar contract build`, which runs before the
-/// tests locally and in CI (see AGENTS.md).
+/// tests locally and in CI (see CONTRIBUTING.md).
 const CIRCLE_WASM: &[u8] =
     include_bytes!("../../../target/wasm32v1-none/release/kolocred_circle.wasm");
 /// The factory wasm as built at M0, used as an upgrade target.
