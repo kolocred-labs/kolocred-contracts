@@ -25,6 +25,8 @@ Launch (M4, `docs/standards/11-wave-launch.md` Part B): drips-wave-readiness REA
 
 ## Next step
 
+Repo upkeep, spread out so the history grows steadily: security checks (Dependabot, dependency review, ClamAV scan) were added on 2026-12-17. Week of 2026-12-21: add a release workflow and tag `v0.1.0` (branch `chore/release-workflow`). Week of 2026-12-28: add `roadmap.md` (branch `docs/roadmap`). Both branches are prepared locally only.
+
 1. The owner applies the three repos to Stellar Wave with the answers file.
 2. Review and merge contributors' pull requests locally with `--no-ff`; keep `docs/THREAT_MODEL.md` current as issues close.
 
