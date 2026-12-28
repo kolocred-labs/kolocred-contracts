@@ -122,6 +122,8 @@ With `start` the time of `start()`, round `r` is:
 
 Because `grace_secs < round_secs`, round `r` closes before round `r + 1` is due.
 
+Rounds advance only when someone calls `close_round()`. If it is called later than the first moment it could run, the schedule of the following rounds moves back by the difference (`delay = now - (closes_at(r) + 1)`), so every later round still gets its full on-time and late windows and honest members are not marked missed because nobody closed the round before. `due_at` and `closes_at` return the moved times. A close at the first possible moment changes nothing.
+
 ### Storage
 
 | Key | Storage | Value |
