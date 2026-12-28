@@ -27,6 +27,8 @@ enum DataKey {
     JoinedCount,
     Members,
     Paid(Address, u32),
+    /// Seconds the schedule has moved back because rounds were closed late.
+    Shift,
 }
 
 /// Where a circle is in its life.
@@ -177,6 +179,13 @@ fn members(env: &Env) -> Map<Address, MemberState> {
 
 fn started_at(env: &Env) -> u64 {
     get(env, &DataKey::StartedAt)
+}
+
+/// The time the round schedule is counted from: `start` plus every delay
+/// added by a late `close_round`.
+fn schedule_origin(env: &Env) -> u64 {
+    let shift: u64 = env.storage().instance().get(&DataKey::Shift).unwrap_or(0);
+    started_at(env) + shift
 }
 
 fn due_at(config: &CircleConfig, started_at: u64, round: u32) -> u64 {
@@ -330,7 +339,7 @@ impl SavingsCircle {
             None => panic_with_error!(&env, CircleError::NotMember),
         };
         let round: u32 = get(&env, &DataKey::Round);
-        let started_at = started_at(&env);
+        let started_at = schedule_origin(&env);
         let now = env.ledger().timestamp();
         if now > closes_at(&config, started_at, round) {
             panic_with_error!(&env, CircleError::RoundClosed);
@@ -384,8 +393,9 @@ impl SavingsCircle {
         require_active(&env);
         let config = config(&env);
         let round: u32 = get(&env, &DataKey::Round);
-        let started_at = started_at(&env);
-        if env.ledger().timestamp() <= closes_at(&config, started_at, round) {
+        let started_at = schedule_origin(&env);
+        let now = env.ledger().timestamp();
+        if now <= closes_at(&config, started_at, round) {
             panic_with_error!(&env, CircleError::RoundNotOver);
         }
         let circle = env.current_contract_address();
@@ -445,6 +455,14 @@ impl SavingsCircle {
         if round == config.members.len() {
             finish(&env, &config, &mut state);
         } else {
+            // Rounds only advance when someone calls this function. If it
+            // ran after the next round's window had already passed, move the
+            // schedule back by the delay so members get a full window.
+            let delay = now - (closes_at(&config, started_at, round) + 1);
+            if delay > 0 {
+                let shift: u64 = env.storage().instance().get(&DataKey::Shift).unwrap_or(0);
+                set(&env, &DataKey::Shift, &(shift + delay));
+            }
             set(&env, &DataKey::Round, &(round + 1));
         }
         set(&env, &DataKey::Members, &state);
@@ -549,14 +567,20 @@ impl SavingsCircle {
     /// When `round` is due, once the circle has started.
     pub fn due_at(env: Env, round: u32) -> Option<u64> {
         let config = config(&env);
-        let started_at: u64 = env.storage().instance().get(&DataKey::StartedAt)?;
+        env.storage()
+            .instance()
+            .get::<_, u64>(&DataKey::StartedAt)?;
+        let started_at = schedule_origin(&env);
         (round >= 1 && round <= config.members.len()).then(|| due_at(&config, started_at, round))
     }
 
     /// When `round` stops taking contributions, once the circle has started.
     pub fn closes_at(env: Env, round: u32) -> Option<u64> {
         let config = config(&env);
-        let started_at: u64 = env.storage().instance().get(&DataKey::StartedAt)?;
+        env.storage()
+            .instance()
+            .get::<_, u64>(&DataKey::StartedAt)?;
+        let started_at = schedule_origin(&env);
         (round >= 1 && round <= config.members.len()).then(|| closes_at(&config, started_at, round))
     }
 }

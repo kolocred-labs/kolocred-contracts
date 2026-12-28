@@ -577,3 +577,42 @@ fn withdraw_waits_for_the_end_and_pays_once() {
         Err(Ok(CircleError::NothingToWithdraw.into()))
     );
 }
+
+// ------------------------------------------------------------ late close_round
+
+#[test]
+fn a_late_close_does_not_make_honest_members_miss_the_next_round() {
+    let s = Setup::started(4);
+    s.on_time(1);
+    for member in &s.members {
+        s.circle.contribute(member);
+    }
+    // Nobody calls close_round until round 2 would already be closed.
+    s.after_close(2);
+    let closed_at = START + 2 * ROUND + GRACE + 1;
+    s.circle.close_round();
+    assert_eq!(s.circle.round(), 2);
+
+    // Round 2 is open again for a full window starting from the late close.
+    assert_eq!(s.circle.due_at(&2), Some(closed_at + ROUND - GRACE - 1));
+    for member in &s.members {
+        s.circle.contribute(member);
+    }
+    s.at(s.circle.closes_at(&2).unwrap() + 1);
+    s.circle.close_round();
+
+    for member in &s.members {
+        let summary = s.record.summary(member);
+        assert_eq!(summary.on_time, 2);
+        assert_eq!(summary.missed, 0);
+        assert_eq!(s.circle.member(member).unwrap().collateral, C);
+    }
+}
+
+#[test]
+fn a_close_inside_the_schedule_leaves_the_schedule_unchanged() {
+    let s = Setup::started(3);
+    s.round(1, &[]);
+    assert_eq!(s.circle.due_at(&2), Some(START + 2 * ROUND));
+    assert_eq!(s.circle.closes_at(&2), Some(START + 2 * ROUND + GRACE));
+}
